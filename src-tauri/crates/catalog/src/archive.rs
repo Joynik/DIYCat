@@ -176,6 +176,67 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordered_references_are_unique_and_revision_checked() -> Result<()> {
+        let source = tempfile::tempdir()?;
+        let mut lib = Library::create(source.path())?;
+        let row: crate::Entry = serde_json::from_value(serde_json::json!({
+            "kind":"reference","name":"groups","id":-1,"revision":0,"fields":["Power","Audio"]
+        }))?;
+        let saved = lib.save_entry(row.clone())?;
+        assert!(lib.save_entry(row).is_err());
+        let mut edit = saved.clone();
+        edit.fields.push("audio".into());
+        assert!(lib.save_entry(edit.clone()).is_err());
+        edit.fields.pop();
+        edit.fields.reverse();
+        lib.save_entry(edit)?;
+        assert!(lib.save_entry(saved).is_err());
+        assert_eq!(lib.entries()?[0].fields, ["Audio", "Power"]);
+        Ok(())
+    }
+
+    #[test]
+    fn project_images_roll_back_and_restore_in_order() -> Result<()> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        let source = tempfile::tempdir()?;
+        let target = tempfile::tempdir()?;
+        let mut lib = Library::create(source.path())?;
+        let mut row: crate::Entry = serde_json::from_value(serde_json::json!({
+            "kind":"project","name":"Example","id":-1,"revision":0
+        }))?;
+        for size in [2, 3] {
+            let mut png = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::new_rgb8(size, size)
+                .write_to(&mut png, image::ImageFormat::Png)?;
+            row.photos.push(format!(
+                "data:image/png;base64,{}",
+                STANDARD.encode(png.into_inner())
+            ));
+        }
+        row.photos.push("../invalid".into());
+        assert!(lib.save_entry(row.clone()).is_err());
+        assert!(lib.entries()?.is_empty());
+        assert_eq!(fs::read_dir(source.path().join("images"))?.count(), 0);
+        row.photos.pop();
+        let mut project = lib.save_entry(row)?;
+        assert_eq!(project.photos.len(), 2);
+        project.photos.reverse();
+        lib.save_entry(project.clone())?;
+        lib.save_entry(serde_json::from_value(serde_json::json!({
+            "kind":"reference","name":"locations","id":-1,"revision":0,"fields":["B","A"]
+        }))?)?;
+        let copy = Library::open(&restore(&lib.archive(target.path())?, target.path())?)?;
+        let entries = copy.entries()?;
+        assert_eq!(entries[0].fields, ["B", "A"]);
+        assert_eq!(entries[1].photos, project.photos);
+        for name in &project.photos {
+            assert!(copy.photo(name, false)?.starts_with("data:image/webp;"));
+        }
+        Ok(())
+    }
+
     #[test]
     fn complete_snapshot_roundtrip_and_no_overwrite() -> Result<()> {
         let source = tempfile::tempdir()?;

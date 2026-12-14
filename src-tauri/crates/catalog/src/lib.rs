@@ -221,13 +221,7 @@ impl Library {
         part.revision += 1;
         let images = self.root.join("images");
         let mut imports = photos::Imports::default();
-        for uri in &mut part.photos {
-            if uri.starts_with("data:") {
-                *uri = photos::store(&images, uri, &mut imports)?;
-            } else {
-                photos::read(&images, uri)?;
-            }
-        }
+        photos::prepare(&images, &mut part.photos, &mut imports)?;
         let json = serde_json::to_string(&part)?;
         tx.execute("INSERT INTO components VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,name=excluded.name,category=excluded.category,document=excluded.document",params![part.id,part.revision,part.name,part.category,json])?;
         tx.execute(

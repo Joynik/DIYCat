@@ -15,6 +15,9 @@ export const kinds = {
 export type Rule = {
     kind: keyof typeof kinds;
     initial: string;
+    prefix?: string;
+    suffix?: string;
+    separator?: string;
     units: string[];
     options: string[];
     min: string;
@@ -146,7 +149,10 @@ export function displayValue(rule: Rule, value: string, unit: string | undefined
         text = value.replace("x", " × ");
     }
     if (rule.kind === "range") {
-        text = value.replace(" ... ", " … ");
+        text = value.split(" ... ").join(" " + (rule.separator || "…") + " ");
+    }
+    if (rule.kind === "number") {
+        text = (rule.prefix ?? "") + value + (rule.suffix ?? "");
     }
     return text && unit ? text + " " + unit : text;
 }

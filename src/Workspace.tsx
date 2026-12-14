@@ -1,4 +1,5 @@
 import {
+    Autocomplete,
     Button,
     Group,
     NumberInput,
@@ -16,6 +17,7 @@ import { Plus, Trash2 } from "lucide-react";
 import * as React from "react";
 
 import { categories, fields, type Part } from "./catalog";
+import { Gallery } from "./Gallery";
 import {
     categoryLabel,
     categoryPaths,
@@ -23,13 +25,15 @@ import {
     emptyLine,
     type Entry,
     type Line,
+    reference,
     sections,
     total,
 } from "./ledger";
+import { References } from "./References";
 import { Definitions } from "./Specifications";
 import { fieldRule, issue, type Rule } from "./specs";
 import { desktop } from "./storage";
-import { Photo, Tool, type Translate, translate } from "./ui";
+import { Photo, Picture, Tool, type Translate, translate } from "./ui";
 
 const addIcon = <Plus size={16} />;
 const currencies = ["UAH", "USD", "EUR", "CNY"];
@@ -58,6 +62,7 @@ type Props = {
 };
 type Rates = { date: string; values: Record<string, number> };
 function Position({
+    entries,
     rates,
     row,
     part,
@@ -66,6 +71,7 @@ function Position({
     change,
     remove,
 }: {
+    entries: Entry[];
     rates: Rates | null;
     row: Line;
     part: Part;
@@ -94,6 +100,8 @@ function Position({
         },
         [change, rates],
     );
+    const changeSeller = React.useCallback((seller: string) => change({ seller }), [change]);
+    const changeDelivery = React.useCallback((delivery: string) => change({ delivery }), [change]);
     const text = React.useCallback(
         (e: React.ChangeEvent<HTMLInputElement>) =>
             change({ [e.currentTarget.name]: e.currentTarget.value }),
@@ -160,11 +168,12 @@ function Position({
                             )}
                         </summary>
                         <SimpleGrid cols={2}>
-                            <TextInput
+                            <Autocomplete
+                                data={reference(entries, "stores")}
                                 label={t("Seller", "Продавец", "Продавець")}
                                 name="seller"
                                 value={row.seller}
-                                onChange={text}
+                                onChange={changeSeller}
                             />
                             <TextInput
                                 label={t("Product URL", "Ссылка", "Посилання")}
@@ -172,11 +181,12 @@ function Position({
                                 value={row.url}
                                 onChange={text}
                             />
-                            <TextInput
+                            <Autocomplete
+                                data={reference(entries, "carriers")}
                                 label={t("Carrier", "Перевозчик", "Перевізник")}
                                 name="delivery"
                                 value={row.delivery}
-                                onChange={text}
+                                onChange={changeDelivery}
                             />
                             <TextInput
                                 label={t("Tracking number", "Трек-номер", "Трек-номер")}
@@ -200,6 +210,15 @@ function EntryForm({
     done,
     save,
 }: { initial: Entry; done: () => void } & Pick<Props, "t" | "parts" | "entries" | "save">) {
+    const [busy, setBusy] = React.useState(false);
+    const lists = React.useMemo(
+        () => ({
+            units: reference(entries, "units"),
+            signs: reference(entries, "signs"),
+            separators: reference(entries, "separators"),
+        }),
+        [entries],
+    );
     const { kind } = initial;
     const purchase = kind === "purchase",
         expense = kind === "expense",
@@ -242,6 +261,10 @@ function EntryForm({
         },
     });
     const { getInputProps: props, values: v, setFieldValue } = form;
+    const setPhotos = React.useCallback(
+        (photos: string[]) => setFieldValue("photos", photos),
+        [setFieldValue],
+    );
     const updateRule = React.useCallback(
         (name: string, rule: Rule) => setFieldValue("rules", (prev) => ({ ...prev, [name]: rule })),
         [setFieldValue],
@@ -335,7 +358,9 @@ function EntryForm({
                         <Button variant="default" onClick={done}>
                             {t("Cancel", "Отмена", "Скасувати")}
                         </Button>
-                        <Button type="submit">{t("Save", "Сохранить", "Зберегти")}</Button>
+                        <Button type="submit" disabled={busy}>
+                            {t("Save", "Сохранить", "Зберегти")}
+                        </Button>
                     </Group>
                 </Group>
                 <SimpleGrid cols={2}>
@@ -379,7 +404,8 @@ function EntryForm({
                         />
                     )}
                     {(purchase || project) && (
-                        <TextInput
+                        <Autocomplete
+                            data={reference(entries, purchase ? "stores" : "groups")}
                             label={
                                 purchase
                                     ? t("Store", "Магазин", "Магазин")
@@ -419,7 +445,13 @@ function EntryForm({
                     />
                 )}
                 {category && v.fields.length > 0 && (
-                    <Definitions t={t} names={v.fields} rules={v.rules} update={updateRule} />
+                    <Definitions
+                        lists={lists}
+                        t={t}
+                        names={v.fields}
+                        rules={v.rules}
+                        update={updateRule}
+                    />
                 )}
                 {(project || expense || purchase) && (
                     <>
@@ -436,6 +468,7 @@ function EntryForm({
                             const part = parts.find((p) => p.id === line.component);
                             return part ? (
                                 <Position
+                                    entries={entries}
                                     rates={rates}
                                     key={part.id}
                                     row={line}
@@ -463,6 +496,15 @@ function EntryForm({
                             </small>
                         )}
                     </>
+                )}
+                {project && (
+                    <Gallery
+                        photos={v.photos}
+                        t={t}
+                        busy={busy}
+                        setBusy={setBusy}
+                        onChange={setPhotos}
+                    />
                 )}
                 <Textarea
                     label={t("Notes", "Заметки", "Нотатки")}
@@ -513,6 +555,17 @@ export function Workspace({
         [navigate],
     );
     const paths = React.useMemo(() => categoryPaths(entries), [entries]);
+    if (kind === "reference") {
+        return (
+            <References
+                entries={entries}
+                t={t}
+                save={save}
+                editing={editing}
+                title={labels[page]}
+            />
+        );
+    }
     const rows = entries.filter((e) => e.kind === kind);
     if (kind === "category") {
         rows.sort((a, b) =>
@@ -584,6 +637,14 @@ export function Workspace({
                         {rows.map((e) => (
                             <button key={e.id} value={e.id} className="record" onClick={open}>
                                 <div>
+                                    {e.kind === "project" && e.photos.length > 0 && (
+                                        <Picture
+                                            src={e.photos[0]}
+                                            width={64}
+                                            height={64}
+                                            alt={e.name}
+                                        />
+                                    )}
                                     <b>
                                         {kind === "category"
                                             ? categoryLabel(paths.get(e.name))

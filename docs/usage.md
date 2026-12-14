@@ -154,3 +154,26 @@ the number unchanged. Enter the converted number yourself.
 Subcategories inherit fields. If two levels define the same name, the highest ancestor wins. DIYCat
 rejects changes that invalidate a stored value or unit for a retained field. New required fields can
 be filled when you next edit a card.
+
+## Manage reference lists (after 0.2.0)
+
+Open **Reference lists** and choose a list. Enter one name per line. Move lines to change the order,
+or remove a line to stop suggesting that name. Click **Save**. Names must be unique regardless of
+case and can contain up to 120 characters. Editing a list leaves previous records unchanged.
+
+- **Manufacturers**, **Interfaces** and **Storage locations** supply the component editor.
+  Interfaces and locations have built-in suggestions until you save your own list.
+- **Project groups** supplies the project editor. **Stores** supplies the purchase store and line
+  sellers. **Delivery services** supplies the carrier on each purchase line.
+- **Measurement units**, **Number signs** and **Range separators** supply category specifications.
+  Set signs before or after a number, or choose a separator for a range. These settings affect
+  display only.
+
+## Attach project images (after 0.2.0)
+
+Open **Projects** and create or edit a project. In **Gallery**, drop PNG, JPEG or WebP files or
+click **Choose files**. Click a thumbnail to set the cover. Drag thumbnails or use the arrows to
+change their order. Remove a photo with its remove button. Save the project to apply changes.
+
+Removing a photo detaches it from the project. The library retains the image file because other
+records or revisions can share it. Library backups include project photos and reference lists.

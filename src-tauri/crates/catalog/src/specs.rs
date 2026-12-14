@@ -25,6 +25,9 @@ pub struct Rule {
     options: Vec<String>,
     units: Vec<String>,
     initial: String,
+    prefix: String,
+    suffix: String,
+    separator: String,
     required: bool,
     min: String,
     max: String,
@@ -47,6 +50,14 @@ fn distinct(items: &[String]) -> bool {
 impl Rule {
     fn check(&self) -> Result<()> {
         use FieldKind::*;
+        if [&self.prefix, &self.suffix, &self.separator]
+            .iter()
+            .any(|s| s.chars().count() > 120)
+            || (self.kind != Number && (!self.prefix.is_empty() || !self.suffix.is_empty()))
+            || (self.kind != Range && !self.separator.is_empty())
+        {
+            return Err("Invalid number format".into());
+        }
         if !distinct(&self.options) || !distinct(&self.units) {
             return Err("Expected distinct, nonempty options and units".into());
         }

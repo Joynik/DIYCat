@@ -1,34 +1,33 @@
 import {
+    Autocomplete,
     Button,
-    FileButton,
     Group,
-    MultiSelect,
     NumberInput,
     Select,
     SimpleGrid,
     Stack,
     Switch,
     Tabs,
+    TagsInput,
     Textarea,
     TextInput,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { ArrowDown, ArrowUp, Upload, X } from "lucide-react";
 import * as React from "react";
 import { useState } from "react";
 
 import { bins, type Part } from "./catalog";
+import { Gallery } from "./Gallery";
+import { type Entry, reference } from "./ledger";
 import { Specification } from "./Specifications";
 import { defaults, fieldRule, issue, type Rules } from "./specs";
-import { Photo, Picture, Tool, type Translate, translate } from "./ui";
+import { type Translate, translate } from "./ui";
 
 const dimensions = ["width", "length", "height"] as const;
 const ports = ["I²C", "USB", "SPI", "UART", "GPIO", "PWM"];
 const statuses = ["Standard", "Archived"];
-function allowDrop(e: React.DragEvent<HTMLElement>) {
-    e.preventDefault();
-}
 export function Editor({
+    entries,
     demoMode,
     part,
     categories,
@@ -38,6 +37,7 @@ export function Editor({
     save,
     cancel,
 }: {
+    entries: Entry[];
     demoMode: boolean;
     part: Part;
     categories: { value: string; label: string }[];
@@ -49,7 +49,6 @@ export function Editor({
 }) {
     const [tab, setTab] = useState<string | null>("details");
     const [busy, setBusy] = React.useState(false);
-    const [error, setError] = React.useState(false);
     const required = t("Required", "Обязательное поле", "Обов’язкове поле");
     const [submitted, markSubmitted] = useState(false);
     const form = useForm({
@@ -60,46 +59,15 @@ export function Editor({
         },
     });
     const p = form.values;
-    const { setFieldValue, setValues, removeListItem, reorderListItem } = form;
+    const { setFieldValue, setValues } = form;
     const props = form.getInputProps;
+    const setPhotos = React.useCallback(
+        (photos: string[]) => setFieldValue("photos", photos),
+        [setFieldValue],
+    );
     const isNew = p.id < 0;
     const opts = (data: string[]) => data.map((value) => ({ value, label: translate(t, value) }));
     const cancelText = t("Cancel", "Отмена", "Скасувати");
-    const upload = React.useCallback(
-        async (files: File[]) => {
-            setBusy(true);
-            setError(false);
-            try {
-                const photos = await Promise.all(
-                    files
-                        .filter((f) => ["image/jpeg", "image/png", "image/webp"].includes(f.type))
-                        .map(
-                            (f) =>
-                                new Promise<string>((resolve, reject) => {
-                                    const reader = new FileReader();
-                                    reader.addEventListener("load", () =>
-                                        typeof reader.result === "string"
-                                            ? resolve(reader.result)
-                                            : reject(new Error("Invalid image data")),
-                                    );
-                                    reader.addEventListener("error", reject);
-
-                                    reader.readAsDataURL(f);
-                                }),
-                        ),
-                );
-                if (photos.length !== files.length) {
-                    throw Error();
-                }
-                setFieldValue("photos", (old) => Array.from(new Set([...old, ...photos])));
-            } catch {
-                setError(true);
-            } finally {
-                setBusy(false);
-            }
-        },
-        [setFieldValue],
-    );
     const changeCategory = React.useCallback(
         (v: string | null) => {
             if (!v || v === p.category) {
@@ -122,15 +90,6 @@ export function Editor({
         },
         [setValues, p.category, p.values, t, rules],
     );
-    const dropPhotos = React.useCallback(
-        (e: React.DragEvent<HTMLDivElement>) => {
-            e.preventDefault();
-            if (!busy) {
-                void upload(Array.from(e.dataTransfer.files));
-            }
-        },
-        [busy, upload],
-    );
     const changeLocation = React.useCallback(
         (v: string | null) => setFieldValue("location", v || ""),
         [setFieldValue],
@@ -147,41 +106,6 @@ export function Editor({
     const changeUnit = React.useCallback(
         (key: string, value: string) => setFieldValue("units", (old) => ({ ...old, [key]: value })),
         [setFieldValue],
-    );
-    const cover = React.useCallback(
-        (e: React.MouseEvent<HTMLButtonElement>) =>
-            reorderListItem("photos", { from: Number(e.currentTarget.value), to: 0 }),
-        [reorderListItem],
-    );
-    const dragIndex = React.useRef<number | null>(null);
-    const dragStart = React.useCallback((e: React.DragEvent<HTMLButtonElement>) => {
-        dragIndex.current = Number(e.currentTarget.value);
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", e.currentTarget.value);
-    }, []);
-    const dragEnd = React.useCallback(() => {
-        dragIndex.current = null;
-    }, []);
-    const dropPhoto = React.useCallback(
-        (e: React.DragEvent<HTMLButtonElement>) => {
-            e.preventDefault();
-            const from = dragIndex.current;
-            const to = Number(e.currentTarget.value);
-            if (from !== null && from !== to && from < p.photos.length) {
-                reorderListItem("photos", { from, to });
-            }
-            dragIndex.current = null;
-        },
-        [reorderListItem, p.photos.length],
-    );
-    const actions = React.useMemo(
-        () =>
-            p.photos.map((_, i) => ({
-                remove: () => removeListItem("photos", i),
-                earlier: () => reorderListItem("photos", { from: i, to: i - 1 }),
-                later: () => reorderListItem("photos", { from: i, to: i + 1 }),
-            })),
-        [p.photos, removeListItem, reorderListItem],
     );
     return (
         <form
@@ -265,7 +189,8 @@ export function Editor({
                                         onChange={changeCategory}
                                     />
 
-                                    <TextInput
+                                    <Autocomplete
+                                        data={reference(entries, "makers")}
                                         label={t("Manufacturer", "Производитель", "Виробник")}
                                         {...props("maker")}
                                     />
@@ -311,8 +236,8 @@ export function Editor({
                                     label={t("Power supply", "Питание", "Живлення")}
                                     {...props("power")}
                                 />
-                                <MultiSelect
-                                    data={ports}
+                                <TagsInput
+                                    data={reference(entries, "ports", ports)}
                                     label={t("Interfaces", "Интерфейсы", "Інтерфейси")}
                                     {...props("interfaces")}
                                 />
@@ -370,118 +295,14 @@ export function Editor({
                 </section>
                 <section>
                     <Stack>
-                        <b>{t("Gallery", "Галерея", "Галерея")}</b>
-                        <div
-                            onDragOver={allowDrop}
-                            onDrop={dropPhotos}
-
-                            className="paper"
-                        >
-                            {p.photos.length || (p.id >= 0 && p.id < 9 && p.revision === 0) ? (
-                                <Photo p={p} thumbnail={false} />
-                            ) : (
-                                <Stack align="center" my={50}>
-                                    <Upload />
-                                    {t(
-                                        "Drop photos here",
-                                        "Перетащите фотографии",
-                                        "Перетягніть фотографії",
-                                    )}
-                                </Stack>
-                            )}
-                            <FileButton
-                                multiple
-                                accept="image/png,image/jpeg,image/webp"
-                                onChange={upload}
-                            >
-                                {(button) => (
-                                    <Button {...button} disabled={busy} my="sm" variant="default">
-                                        {t("Choose files", "Выбрать файлы", "Вибрати файли")}
-                                    </Button>
-                                )}
-                            </FileButton>
-                        </div>
-                        {error && (
-                            <p role="alert">
-                                {t(
-                                    "Use PNG, JPEG or WebP",
-                                    "Выберите PNG, JPEG или WebP",
-                                    "Виберіть PNG, JPEG або WebP",
-                                )}
-                            </p>
-                        )}
-                        <Stack gap="xs">
-                            {p.photos.map((src, i) => (
-                                <Group key={src} gap="xs" wrap="nowrap">
-                                    <button
-                                        type="button"
-                                        title={t("Make cover", "На обложку", "На обкладинку")}
-                                        value={i}
-                                        onClick={cover}
-                                        draggable
-                                        onDragStart={dragStart}
-                                        onDragEnd={dragEnd}
-                                        onDragOver={allowDrop}
-                                        onDrop={dropPhoto}
-                                        aria-label={
-                                            t("Make cover", "На обложку", "На обкладинку") +
-                                            " " +
-                                            (i + 1)
-                                        }
-                                    >
-                                        <Picture
-                                            draggable={false}
-                                            width={44}
-                                            height={44}
-                                            src={src}
-                                            alt={String(i + 1)}
-                                        />
-                                    </button>
-                                    <small className="spacer">
-                                        {i === 0 ? t("Cover", "Обложка", "Обкладинка") : i + 1}
-                                    </small>
-                                    {i > 0 && (
-                                        <Tool
-                                            icon={ArrowUp}
-                                            label={
-                                                t(
-                                                    "Move earlier",
-                                                    "Переместить раньше",
-                                                    "Перемістити раніше",
-                                                ) +
-                                                " " +
-                                                (i + 1)
-                                            }
-                                            click={actions[i].earlier}
-                                        />
-                                    )}
-                                    {i < p.photos.length - 1 && (
-                                        <Tool
-                                            icon={ArrowDown}
-                                            label={
-                                                t(
-                                                    "Move later",
-                                                    "Переместить позже",
-                                                    "Перемістити пізніше",
-                                                ) +
-                                                " " +
-                                                (i + 1)
-                                            }
-                                            click={actions[i].later}
-                                        />
-                                    )}
-                                    <Tool
-                                        label={
-                                            t("Remove photo", "Удалить фото", "Видалити фото") +
-                                            " " +
-                                            (i + 1)
-                                        }
-                                        icon={X}
-                                        click={actions[i].remove}
-                                    />
-                                </Group>
-                            ))}
-                        </Stack>
+                        <Gallery
+                            t={t}
+                            part={p}
+                            photos={p.photos}
+                            onChange={setPhotos}
+                            busy={busy}
+                            setBusy={setBusy}
+                        />
                         <Select
                             label={t("Status", "Статус", "Статус")}
                             allowDeselect={false}
@@ -495,7 +316,12 @@ export function Editor({
                         <Select
                             searchable
                             clearable
-                            data={bins}
+                            data={Array.from(
+                                new Set([
+                                    ...reference(entries, "locations", bins),
+                                    ...(p.location ? [p.location] : []),
+                                ]),
+                            )}
                             label={t("Storage location", "Место хранения", "Місце зберігання")}
                             value={p.location || null}
                             onChange={changeLocation}

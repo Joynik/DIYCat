@@ -12,6 +12,7 @@ pub enum Kind {
     Expense,
     Note,
     Category,
+    Reference,
 }
 
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
@@ -35,6 +36,8 @@ pub struct Entry {
     pub revision: i64,
     pub kind: Kind,
     pub name: String,
+    #[serde(default)]
+    pub photos: Vec<String>,
     #[serde(default)]
     pub notes: String,
     #[serde(default)]
@@ -151,7 +154,7 @@ impl Library {
         if matches!(entry.kind, Purchase | Expense) && entry.lines.is_empty() {
             return Err("Add a component".into());
         }
-        if matches!(entry.kind, Category | Note) && !entry.lines.is_empty() {
+        if matches!(entry.kind, Category | Note | Reference) && !entry.lines.is_empty() {
             return Err("Unexpected positions".into());
         }
         let tx = self
@@ -200,6 +203,43 @@ impl Library {
                 return Err("Category names are permanent".into());
             }
         }
+        if entry.kind == Reference {
+            let mut seen = BTreeSet::new();
+            if !matches!(
+                entry.name.as_str(),
+                "makers"
+                    | "ports"
+                    | "locations"
+                    | "stores"
+                    | "carriers"
+                    | "groups"
+                    | "units"
+                    | "signs"
+                    | "separators"
+            ) {
+                return Err("Unknown reference list".into());
+            }
+            if entry.fields.iter().any(|v| {
+                v.is_empty()
+                    || v.trim() != v
+                    || v.chars().count() > 120
+                    || !seen.insert(v.to_lowercase())
+            }) {
+                return Err("Use unique names up to 120 characters".into());
+            }
+            let owner: Option<i64> = tx.query_row(
+                "SELECT max(id) FROM entries WHERE kind='reference' AND json_extract(document,'$.name')=?",
+                [&entry.name], |row|row.get(0))?;
+            if owner != (entry.revision > 0).then_some(entry.id) {
+                return Err("Reference list changed. Reopen the library.".into());
+            }
+        }
+        let mut imports = super::photos::Imports::default();
+        if entry.kind == Project {
+            super::photos::prepare(&self.root.join("images"), &mut entry.photos, &mut imports)?;
+        } else if !entry.photos.is_empty() {
+            return Err("Only projects accept images".into());
+        }
         let previous = (entry.kind == Category)
             .then(|| super::specs::schema(&tx))
             .transpose()?;
@@ -240,6 +280,7 @@ impl Library {
             return Err("Insufficient stock".into());
         }
         tx.commit()?;
+        imports.commit();
         Ok(entry)
     }
 }

@@ -1,12 +1,13 @@
 import type { Part } from "./catalog";
 import type { Rules } from "./specs";
-export type Kind = "project" | "purchase" | "expense" | "category" | "note";
+export type Kind = "project" | "purchase" | "expense" | "category" | "note" | "reference";
 export const sections: Record<number, Kind> = {
     2: "category",
     3: "project",
     4: "purchase",
     5: "expense",
     6: "note",
+    7: "reference",
 };
 export const emptyLine = {
     component: -1,
@@ -29,6 +30,7 @@ export function emptyEntry(kind: Kind) {
         name: "",
         group: "",
         notes: "",
+        photos: [] as string[],
         date: new Date(today.getTime() - today.getTimezoneOffset() * 60000)
             .toISOString()
             .slice(0, 10),
@@ -119,4 +121,31 @@ export function localFields(entries: Entry[], parts: Part[]): Record<string, str
         schema.set(part.category, names);
     }
     return Object.fromEntries(Array.from(schema, ([name, keys]) => [name, Array.from(keys)]));
+}
+
+export const referenceLabels = {
+    units: ["Measurement units", "Единицы измерения", "Одиниці вимірювання"],
+    signs: ["Number signs", "Знаки для чисел", "Знаки для чисел"],
+    separators: ["Range separators", "Разделители диапазонов", "Роздільники діапазонів"],
+    makers: ["Manufacturers", "Производители", "Виробники"],
+    ports: ["Interfaces", "Интерфейсы", "Інтерфейси"],
+    locations: ["Storage locations", "Места хранения", "Місця зберігання"],
+    stores: ["Stores", "Магазины", "Магазини"],
+    carriers: ["Delivery services", "Службы доставки", "Служби доставки"],
+    groups: ["Project groups", "Группы проектов", "Групи проєктів"],
+} satisfies Record<string, [string, string, string]>;
+export type ReferenceKey = keyof typeof referenceLabels;
+export function reference(entries: Entry[], name: ReferenceKey, fallback: string[] = []) {
+    return entries.find((e) => e.kind === "reference" && e.name === name)?.fields ?? fallback;
+}
+
+export function parseList(text: string) {
+    const items = text
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    return items.some((s) => Array.from(s).length > 120) ||
+        new Set(items.map((s) => s.toLowerCase())).size !== items.length
+        ? null
+        : items;
 }

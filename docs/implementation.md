@@ -115,3 +115,15 @@ The Rust core resolves ancestors from the root and takes the first definition of
 applies defaults to absent keys and validates the result in previews and saves. Category edits
 recheck stored values in affected categories inside the same SQLite transaction. A conflict rolls
 back the edit without rewriting cards or their history.
+
+### Reference lists and project images
+
+Each reference list is a revision-checked entry of kind `reference`. Its permanent name selects the
+destination control. Its ordered `fields` array contains suggestions. The core checks list identity
+and case-insensitive uniqueness inside the write transaction. Records store selected strings
+independently of the suggestion list.
+
+Project entries use an ordered `photos` array of WebP filenames. The first image is the cover. The
+component and project editors share a gallery. Both use the same content-addressed image store.
+Recovery checks project references before removing an interrupted import. Older project documents
+default to an empty gallery. Backups include the SQLite entries and the images directory.

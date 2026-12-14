@@ -13,6 +13,7 @@ import {
 } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
 import {
+    BookOpen,
     Boxes,
     ChevronLeft,
     ChevronRight,
@@ -204,7 +205,7 @@ function App({
     const stock = t("Stock", "Остаток", "Залишок");
     const category = t("Category", "Категория", "Категорія");
     const favorite = t("Favorites", "Избранное", "Обране");
-    const nav = [House, Microchip, Boxes, Folder, ShoppingCart, Receipt, Notebook];
+    const nav = [House, Microchip, Boxes, Folder, ShoppingCart, Receipt, Notebook, BookOpen];
     const labels = React.useMemo(
         () => [
             t("Overview", "Обзор", "Огляд"),
@@ -214,6 +215,7 @@ function App({
             t("Purchases", "Закупки", "Закупівлі"),
             t("Expenses", "Расходы", "Витрати"),
             t("Notes", "Заметки", "Нотатки"),
+            t("Reference lists", "Справочники", "Довідники"),
         ],
         [t, title],
     );
@@ -551,6 +553,7 @@ function App({
                 ) : draft ? (
                     <ScrollArea className="catalogScroll">
                         <Editor
+                            entries={entries}
                             demoMode={!connected}
                             categories={choices[0]}
                             fields={definitions}
@@ -767,7 +770,7 @@ function App({
                                                     </div>
                                                 ))}
                                         </dl>
-                                        {item.location && (
+                                        {/^[A-Z]-\d+$/.test(item.location) && (
                                             <details open>
                                                 <summary>
                                                     {t("Cabinet", "Органайзер", "Органайзер")}{" "}

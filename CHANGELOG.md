@@ -4,6 +4,8 @@
 
 ### Added
 
+- Manage nine ordered reference lists in the local library and format numbers and ranges.
+- Attach, reorder and remove project photos using the same gallery as component cards.
 - Configure eight specification types, units, defaults, required fields and numeric limits.
 - Inspect inherited rules with the CLI `schema` command and validate them during previews and saves.
 

@@ -117,6 +117,8 @@ pub(super) fn recover(root: &Path, db: &mut Connection) -> Result<()> {
             let used:bool=tx.query_row("SELECT EXISTS(
                 SELECT 1 FROM components, json_each(components.document,'$.photos') AS photo WHERE photo.value=?1
                 UNION ALL
+                SELECT 1 FROM entries, json_each(entries.document,'$.photos') AS photo WHERE entries.kind='project' AND photo.value=?1
+                UNION ALL
                 SELECT 1 FROM changes, json_each(changes.document,'$.photos') AS photo WHERE photo.value=?1
             )",[&name],|row|row.get(0))?;
             if !used {
@@ -170,4 +172,18 @@ pub(super) fn store(dir: &Path, uri: &str, imports: &mut Imports) -> Result<Stri
         fs::hard_link(stage, dest)?;
     }
     Ok(name)
+}
+
+pub(super) fn prepare(images: &Path, names: &mut Vec<String>, imports: &mut Imports) -> Result<()> {
+    for uri in names.iter_mut() {
+        if uri.starts_with("data:") {
+            *uri = store(images, uri, imports)?;
+        } else {
+            read(images, uri)?;
+        }
+    }
+
+    let mut seen = std::collections::BTreeSet::new();
+    names.retain(|name| seen.insert(name.clone()));
+    Ok(())
 }

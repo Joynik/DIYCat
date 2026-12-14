@@ -54,3 +54,12 @@ test("choice fields reject unknown values and display readable labels", () => {
     expect(issue({ ...multi, kind: "radio" }, "C", en)).toBeTruthy();
     expect(displayValue({ ...plain, kind: "boolean" }, "false", undefined, en)).toBe("No");
 });
+
+test("custom signs and range separators affect display only", () => {
+    expect(
+        displayValue({ ...plain, kind: "number", prefix: "±", suffix: "%" }, "5", undefined, en),
+    ).toBe("±5%");
+    expect(displayValue({ ...plain, kind: "range", separator: "–" }, "1 ... 2", "V", en)).toBe(
+        "1 – 2 V",
+    );
+});

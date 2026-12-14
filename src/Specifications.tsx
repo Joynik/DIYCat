@@ -1,5 +1,6 @@
 import {
     Accordion,
+    Autocomplete,
     Group,
     MultiSelect,
     NumberInput,
@@ -165,12 +166,13 @@ export function Specification({
     );
 }
 type Config = {
+    lists: { units: string[]; signs: string[]; separators: string[] };
     t: Translate;
     name: string;
     rule: Rule;
     update: (name: string, rule: Rule) => void;
 };
-function Configure({ t, name, rule, update }: Config) {
+function Configure({ lists, t, name, rule, update }: Config) {
     const types = React.useMemo(
         () => Object.entries(kinds).map(([value, title]) => ({ value, label: t(...title) })),
         [t],
@@ -192,6 +194,9 @@ function Configure({ t, name, rule, update }: Config) {
         },
         [update, name, rule],
     );
+    const prefix = React.useCallback((v: string) => patch({ prefix: v }), [patch]);
+    const suffix = React.useCallback((v: string) => patch({ suffix: v }), [patch]);
+    const separator = React.useCallback((v: string) => patch({ separator: v }), [patch]);
     const units = React.useCallback((v: string[]) => patch({ units: v }), [patch]);
     const options = React.useCallback((v: string[]) => patch({ options: v }), [patch]);
     const initial = React.useCallback((_: string, v: string) => patch({ initial: v }), [patch]);
@@ -229,10 +234,43 @@ function Configure({ t, name, rule, update }: Config) {
                                 "Единицы · первая по умолчанию",
                                 "Одиниці · перша за замовчуванням",
                             )}
+                            data={lists.units}
                             value={rule.units}
                             onChange={units}
                         />
                     </SimpleGrid>
+                    {rule.kind === "number" && (
+                        <SimpleGrid cols={2}>
+                            <Autocomplete
+                                maxLength={120}
+                                label={t("Before number", "Перед числом", "Перед числом")}
+                                value={rule.prefix ?? ""}
+                                data={lists.signs}
+                                onChange={prefix}
+                            />
+                            <Autocomplete
+                                maxLength={120}
+                                label={t("After number", "После числа", "Після числа")}
+                                value={rule.suffix ?? ""}
+                                data={lists.signs}
+                                onChange={suffix}
+                            />
+                        </SimpleGrid>
+                    )}
+                    {rule.kind === "range" && (
+                        <Autocomplete
+                            maxLength={120}
+                            label={t(
+                                "Range separator",
+                                "Разделитель диапазона",
+                                "Роздільник діапазону",
+                            )}
+                            placeholder="…"
+                            data={lists.separators}
+                            value={rule.separator ?? ""}
+                            onChange={separator}
+                        />
+                    )}
                     {(rule.kind === "radio" || rule.kind === "checkbox") && (
                         <TagsInput
                             label={t("Choices", "Варианты", "Варіанти")}
@@ -276,6 +314,7 @@ function Configure({ t, name, rule, update }: Config) {
     );
 }
 export function Definitions({
+    lists,
     t,
     names,
     rules,
@@ -283,6 +322,7 @@ export function Definitions({
 }: {
     t: Translate;
     names: string[];
+    lists: Config["lists"];
     rules: Rules;
     update: Config["update"];
 }) {
@@ -290,6 +330,7 @@ export function Definitions({
         <Accordion variant="separated">
             {names.map((name) => (
                 <Configure
+                    lists={lists}
                     key={name}
                     t={t}
                     name={name}
