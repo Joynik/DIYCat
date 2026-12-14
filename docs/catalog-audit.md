@@ -1,5 +1,7 @@
 # Desktop workflow audit after 0.4.0
 
+See the [legacy workflow comparison](legacy-parity.md) for coverage gaps and differences.
+
 The audit used synthetic records and temporary libraries. The old Django server and the owner's
 library were never opened. The following results describe the tested cases.
 
