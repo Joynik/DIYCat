@@ -15,6 +15,7 @@ import {
 } from "@mantine/core";
 import * as React from "react";
 
+import { SortRow } from "./SortRow";
 import { choices, fieldRule, isKind, issue, kinds, plain, type Rule, type Rules } from "./specs";
 import type { Translate } from "./ui";
 
@@ -466,6 +467,7 @@ function Configure({ lists, t, name, rule, update }: Config) {
     );
 }
 export function Definitions({
+    reorder,
     lists,
     t,
     names,
@@ -474,21 +476,29 @@ export function Definitions({
 }: {
     t: Translate;
     names: string[];
+    reorder: (names: string[]) => void;
     lists: Config["lists"];
     rules: Rules;
     update: Config["update"];
 }) {
+    const fields = React.useMemo(() => names.map((name, i) => ({ name, id: i + 1 })), [names]);
+    const move = React.useCallback(
+        (next: typeof fields) => reorder(next.map((row) => row.name)),
+        [reorder],
+    );
     return (
-        <Accordion variant="separated">
-            {names.map((name) => (
-                <Configure
-                    lists={lists}
-                    key={name}
-                    t={t}
-                    name={name}
-                    rule={fieldRule(rules, name)}
-                    update={update}
-                />
+        <Accordion variant="separated" className="fieldOrder">
+            {names.map((name, index) => (
+                <SortRow rows={fields} index={index} save={move} t={t} key={name}>
+                    <Configure
+                        lists={lists}
+                        key={name}
+                        t={t}
+                        name={name}
+                        rule={fieldRule(rules, name)}
+                        update={update}
+                    />
+                </SortRow>
             ))}
         </Accordion>
     );

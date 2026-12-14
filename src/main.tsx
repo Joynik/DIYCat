@@ -51,6 +51,7 @@ import {
     type Part,
     sortCards,
 } from "./catalog";
+import { Details } from "./Details";
 import { Editor } from "./Editor";
 import { Exchange } from "./Exchange";
 import {
@@ -1029,6 +1030,12 @@ function App({
                                     <Group justify="space-between">
                                         <b>{t("Quick view", "Просмотр", "Перегляд")}</b>
                                         <Group gap="xs">
+                                            <Details
+                                                key={item.id}
+                                                part={item}
+                                                entries={entries}
+                                                t={t}
+                                            />
                                             <RemoveButton t={t} record={item} ask={askRemoval} />
                                             <Tool
                                                 icon={Copy}

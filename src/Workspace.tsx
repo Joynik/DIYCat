@@ -20,6 +20,7 @@ import * as React from "react";
 
 import { categories, fields, type Part } from "./catalog";
 import { CategoryRow } from "./CategoryRow";
+import { Details, OrderLinks } from "./Details";
 import { Gallery } from "./Gallery";
 import { useJournal } from "./Journal";
 import {
@@ -39,12 +40,12 @@ import {
     statusOptions,
     total,
 } from "./ledger";
-import { NoteRow } from "./NoteRow";
 import { EmptyPanel } from "./Preferences";
 import { PurchaseItems } from "./PurchaseItems";
 import { References } from "./References";
 import { type AskRemoval, RemoveButton } from "./RemovalDialog";
 import { SlugField } from "./SlugField";
+import { SortRow } from "./SortRow";
 import { Definitions } from "./Specifications";
 import { fieldRule, issue, normalizeValue, type Rule } from "./specs";
 import { Stage, stageName } from "./Stage";
@@ -151,6 +152,7 @@ function Position({
                                 (row.quantity - part.stock)}
                     </small>
                 </div>
+                <Details part={part} entries={entries} t={t} />
                 <NumberInput
                     w={125}
                     aria-label={t("Quantity", "Количество", "Кількість")}
@@ -224,6 +226,7 @@ function Position({
                             )}
                         </Group>
                     )}
+                    <OrderLinks line={row} t={t} />
                     <details>
                         <summary>
                             {t(
@@ -309,7 +312,7 @@ function EntryForm({
     const form = useForm({
         initialValues: initial,
         validate: {
-            name: (v) => (v.trim() ? null : required),
+            name: (v) => (purchase || v.trim() ? null : required),
             fields: (names, data) => {
                 for (const key of names) {
                     const rule = fieldRule(data.rules, key);
@@ -322,7 +325,7 @@ function EntryForm({
             },
             project: (v) => (expense && !v ? required : null),
             lines: (rows) =>
-                ((purchase || expense) && !rows.length) ||
+                (expense && !rows.length) ||
                 rows.some((r) => r.quantity < 1 || (r.rate <= 0 && typeof r.paid !== "number"))
                     ? t(
                           "Check quantities and rates",
@@ -340,6 +343,10 @@ function EntryForm({
     );
     const setPhotos = React.useCallback(
         (photos: string[]) => setFieldValue("photos", photos),
+        [setFieldValue],
+    );
+    const reorderFields = React.useCallback(
+        (names: string[]) => setFieldValue("fields", names),
         [setFieldValue],
     );
     const updateRule = React.useCallback(
@@ -454,7 +461,13 @@ function EntryForm({
                         return [key, { ...rule, initial: normalizeValue(rule, rule.initial) }];
                     }),
                 );
-                if (await save({ ...data, rules })) {
+                const name =
+                    data.name.trim() ||
+                    (purchase
+                        ? [data.group, data.number, data.date].filter(Boolean).join(" · ") ||
+                          t("Order", "Заказ", "Замовлення")
+                        : "");
+                if (await save({ ...data, name, rules })) {
                     done();
                 }
             })}
@@ -485,7 +498,7 @@ function EntryForm({
                 <SimpleGrid cols={2}>
                     <TextInput
                         label={t("Name", "Название", "Назва")}
-                        withAsterisk
+                        withAsterisk={!purchase}
                         {...props("name")}
                     />
                     {(project || category) && (
@@ -578,6 +591,7 @@ function EntryForm({
                 )}
                 {category && v.fields.length > 0 && (
                     <Definitions
+                        reorder={reorderFields}
                         lists={lists}
                         t={t}
                         names={v.fields}
@@ -1013,6 +1027,14 @@ export function Workspace({
                                                       : "›"}
                                             </strong>
                                         </button>
+                                        {e.kind === "project" && (
+                                            <Details
+                                                project={e}
+                                                parts={parts}
+                                                entries={entries}
+                                                t={t}
+                                            />
+                                        )}
                                         {(e.kind === "category" ||
                                             e.kind === "project" ||
                                             e.kind === "expense" ||
@@ -1037,7 +1059,7 @@ export function Workspace({
                                     );
                                 }
                                 return e.kind === "note" ? (
-                                    <NoteRow
+                                    <SortRow
                                         key={e.id}
                                         rows={rows}
                                         index={index}
@@ -1045,7 +1067,7 @@ export function Workspace({
                                         t={t}
                                     >
                                         {content}
-                                    </NoteRow>
+                                    </SortRow>
                                 ) : (
                                     <div className="recordActions" key={e.id}>
                                         {content}

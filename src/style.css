@@ -744,3 +744,38 @@ dd {
     align-items: center;
     gap: var(--mantine-spacing-xs);
 }
+.detailPhoto {
+    width: 100%;
+    max-height: 52vh;
+    object-fit: contain;
+}
+.detailThumb {
+    border: 2px solid transparent;
+    border-radius: var(--mantine-radius-sm);
+    overflow: hidden;
+    padding: 0;
+    background: var(--panel);
+    cursor: pointer;
+}
+.detailThumb img {
+    object-fit: contain;
+    display: block;
+}
+.detailThumb[aria-pressed="true"] {
+    border-color: var(--mantine-color-brand-6);
+}
+.detailContent {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+.detailContent p:empty {
+    display: none;
+}
+
+.fieldOrder .recordActions {
+    margin-bottom: var(--mantine-spacing-xs);
+}
+.fieldOrder .mantine-Accordion-item {
+    flex: 1;
+    min-width: 0;
+}

@@ -158,6 +158,29 @@ async fn choose_library(
 }
 
 #[tauri::command]
+async fn open_link(url: String) -> std::result::Result<(), String> {
+    background("open_link", move || {
+        let link = reqwest::Url::parse(&url)?;
+        if !matches!(link.scheme(), "https" | "http")
+            || link.host_str().is_none()
+            || !link.username().is_empty()
+            || link.password().is_some()
+        {
+            return Err("Invalid web link".into());
+        }
+        if !std::process::Command::new("/usr/bin/open")
+            .arg(link.as_str())
+            .status()?
+            .success()
+        {
+            return Err("Unable to open the browser".into());
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
 async fn inspect_media(
     app: tauri::AppHandle,
     uuid: String,
@@ -311,6 +334,7 @@ fn main() {
             save_entry,
             remove_record,
             reorder_notes,
+            open_link,
             inspect_media,
             move_category,
             save_component

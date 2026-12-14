@@ -267,7 +267,7 @@ impl Library {
             Expense => -1,
             _ => 0,
         };
-        if matches!(entry.kind, Purchase | Expense) && entry.lines.is_empty() {
+        if entry.kind == Expense && entry.lines.is_empty() {
             return Err("Add a component".into());
         }
         if matches!(entry.kind, Category | Note | Reference) && !entry.lines.is_empty() {
@@ -462,6 +462,33 @@ mod tests {
     use super::*;
     use crate::{Part, initialize};
 
+    #[test]
+    fn empty_order_can_be_filled_and_cleared() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut lib = Library::create(dir.path())?;
+        let id = lib
+            .save(Part {
+                id: -1,
+                name: "Part".into(),
+                category: "Lab".into(),
+                ..Default::default()
+            })?
+            .id;
+        let mut order=lib.save_entry(serde_json::from_value(serde_json::json!({"id":-1,"revision":0,"name":"Header","kind":"purchase","status":"received"}))?)?;
+        order.lines.push(Line {
+            component: id,
+            quantity: 2,
+            currency: "UAH".into(),
+            rate: 10000,
+            ..Default::default()
+        });
+        order = lib.save_entry(order)?;
+        assert_eq!(lib.cards()?[0].stock, 2);
+        order.lines.clear();
+        lib.save_entry(order)?;
+        assert_eq!(lib.cards()?[0].stock, 0);
+        Ok(())
+    }
     #[test]
     fn custom_receipts_recalculate_existing_orders_and_protect_expenses() -> Result<()> {
         let dir = tempfile::tempdir()?;

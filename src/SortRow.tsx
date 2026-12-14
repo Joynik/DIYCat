@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
 import * as React from "react";
 
-import { type Entry, moveNote } from "./ledger";
+import { moveNote } from "./ledger";
 import { Tool, type Translate } from "./ui";
 
 const format = "application/x-diycat-note";
@@ -9,16 +9,16 @@ function below(event: React.DragEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     return event.clientY >= rect.top + rect.height / 2;
 }
-export function NoteRow({
+export function SortRow<T extends { id: number; name: string }>({
     rows,
     index,
     save,
     t,
     children,
 }: {
-    rows: Entry[];
+    rows: T[];
     index: number;
-    save: (notes: Entry[]) => void;
+    save: (notes: T[]) => void;
     t: Translate;
     children: React.ReactNode;
 }) {

@@ -304,7 +304,7 @@ export function journalRows(
 }
 
 // A gap is the insertion point before a row, or rows.length at the end.
-export function moveNote(rows: Entry[], id: number, gap: number) {
+export function moveNote<T extends { id: number }>(rows: T[], id: number, gap: number) {
     const source = rows.findIndex((row) => row.id === id);
     if (source < 0 || gap < 0 || gap > rows.length || source === gap || source + 1 === gap) {
         return rows;

@@ -61,6 +61,14 @@ keeps its preview on the same page when you change the page size.
 For supported organizer locations, the preview highlights the bin. Click the paw in the preview to
 mark a favorite. Click the paw beside the search box to show only favorites.
 
+## View linked records (after 0.3.0)
+
+Use the eye button in **Quick view**, on a project, or next to an order or expense line. Select a
+thumbnail to inspect another photo. A component shows its specifications, dimensions, project usage,
+receipts and expenses. Opening a linked card keeps the current draft intact. Use the external link
+buttons to open a store, seller or product in your default browser. The clipboard button copies the
+tracking number.
+
 ## Create or edit a component
 
 1. Click **Add component**. On the **Details** tab, enter a name and choose a category.
@@ -101,7 +109,8 @@ Recording the two sensors as an expense leaves three.
 
 ## Record purchases and expenses
 
-1. Open **Purchases** and click **Add**. Enter the store and order number.
+1. Open **Purchases** and click **Add**. Enter the store and order number. After 0.3.0 you can save
+   the order header first. A blank name uses the store, number and date.
 2. Add each component with its quantity, unit price and currency.
 3. When the order arrives, change its status to **Received** and check the stock.
 4. In **Projects**, create a project and list the components you need.
@@ -297,6 +306,8 @@ Open **Categories** and edit a category. Type a specification name and press Ent
 to choose short text, long text, number, range, pair, yes/no, single choice or multiple choice.
 Enter each choice separately. Set a default or mark the field as required. For a number, you can set
 inclusive lower and upper limits.
+
+After 0.3.0, drag a field or use the arrows to set its display order. Save the category to apply it.
 
 Add units in the order you want them to appear. The first unit is the default. Changing a unit keeps
 the number unchanged. Enter the converted number yourself.
