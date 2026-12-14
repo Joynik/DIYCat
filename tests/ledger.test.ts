@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test";
 
-import { blank } from "../src/catalog";
-import { applyMovement, emptyEntry, emptyLine, localFields, total } from "../src/ledger";
+import { blank, matches } from "../src/catalog";
+import {
+    applyMovement,
+    categoryLabel,
+    categoryPaths,
+    emptyEntry,
+    emptyLine,
+    localFields,
+    total,
+} from "../src/ledger";
 test("an edited purchase replaces its previous effect", () => {
     const parts = [{ ...blank, id: 3 }];
     const purchase = {
@@ -43,4 +51,16 @@ test("category definitions belong only to the active library", () => {
     const card = { ...blank, category: "Local", values: { Temperature: "25" } };
     expect(localFields([entry], [card])).toEqual({ Local: ["Voltage", "Temperature"] });
     expect(localFields([], [])).toEqual({});
+});
+
+test("parent filters include nested parts and fields follow the full path", () => {
+    const root = { ...emptyEntry("category"), name: "Root", id: 1, fields: ["A"] };
+    const child = { ...root, name: "Nested", id: 2, parent: 1, fields: ["B"] };
+    const leaf = { ...child, name: "Leaf", id: 3, parent: 2, fields: ["A", "C"] };
+    const rows = [leaf, root, child];
+    expect(localFields(rows, []).Leaf).toEqual(["A", "B", "C"]);
+    const path = categoryPaths(rows).get("Leaf");
+    expect(categoryLabel(path)).toBe("Root › Nested › Leaf");
+    expect(matches({ ...blank, category: "Leaf" }, "", ["Root"], false, path)).toBe(true);
+    expect(matches({ ...blank, category: "Leaf" }, "", ["Other"], false, path)).toBe(false);
 });

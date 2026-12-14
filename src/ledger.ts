@@ -33,6 +33,7 @@ export function emptyEntry(kind: Kind) {
             .slice(0, 10),
         status: kind === "purchase" ? "ordered" : kind === "project" ? "idea" : "",
         number: "",
+        parent: null as number | null,
         project: null as number | null,
         fields: [] as string[],
         lines: [] as Line[],
@@ -81,13 +82,32 @@ export function total(entry: Entry, rates?: Record<string, number>) {
     );
 }
 
+export function categoryPaths(entries: Entry[]) {
+    const rows = entries.filter((e) => e.kind === "category");
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const paths = new Map<string, Entry[]>();
+    for (const row of rows) {
+        const path: Entry[] = [];
+        const seen = new Set<number>();
+        let current: Entry | undefined = row;
+        while (current && !seen.has(current.id)) {
+            seen.add(current.id);
+            path.push(current);
+            current = current.parent ? byId.get(current.parent) : undefined;
+        }
+        path.reverse();
+        paths.set(row.name, path);
+    }
+    return paths;
+}
+export function categoryLabel(path: Entry[] | undefined) {
+    return path?.map((row) => row.name).join(" › ");
+}
 // Older local cards can predate editable categories. Preserve their field names in memory.
 export function localFields(entries: Entry[], parts: Part[]): Record<string, string[]> {
     const schema = new Map<string, Set<string>>();
-    for (const row of entries) {
-        if (row.kind === "category") {
-            schema.set(row.name, new Set(row.fields));
-        }
+    for (const [name, path] of categoryPaths(entries)) {
+        schema.set(name, new Set(path.flatMap((row) => row.fields)));
     }
     for (const part of parts) {
         const names = schema.get(part.category) ?? new Set<string>();

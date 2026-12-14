@@ -40,7 +40,7 @@ import { createRoot } from "react-dom/client";
 import { Backup, useSchedule } from "./Backup";
 import { blank, categories, demo, fields, matches, type Part } from "./catalog";
 import { Editor } from "./Editor";
-import { applyMovement, type Entry, localFields } from "./ledger";
+import { applyMovement, categoryLabel, categoryPaths, type Entry, localFields } from "./ledger";
 import {
     desktop,
     type Library,
@@ -113,6 +113,7 @@ function App({
         [],
     );
     const [parts, setParts] = useState(library?.parts ?? demo);
+    const paths = React.useMemo(() => categoryPaths(entries), [entries]);
     const definitions = React.useMemo(
         () => ({ ...(!connected ? fields : {}), ...localFields(entries, connected ? parts : []) }),
         [connected, entries, parts],
@@ -123,10 +124,14 @@ function App({
             options.map((opts, i) =>
                 (i === 0 ? names : opts).map((value) => ({
                     value,
-                    label: i === 0 && connected ? value : translate(t, value),
+                    label:
+                        i === 0
+                            ? (categoryLabel(paths.get(value)) ??
+                              (connected ? value : translate(t, value)))
+                            : translate(t, value),
                 })),
             ),
-        [t, names, connected],
+        [t, names, connected, paths],
     );
     const tr = (s: string) => translate(t, s);
 
@@ -165,8 +170,8 @@ function App({
     const input = React.useRef<HTMLInputElement>(null);
     useHotkeys([["mod+k", () => input.current?.focus()]], []);
     const list = React.useMemo(
-        () => parts.filter((p) => matches(p, q, filters, fav)),
-        [parts, q, filters, fav],
+        () => parts.filter((p) => matches(p, q, filters, fav, paths.get(p.category))),
+        [parts, q, filters, fav, paths],
     );
     const item = React.useMemo(() => list.find((p) => p.id === id) ?? list[0], [list, id]);
     const reset = React.useCallback(() => {
@@ -262,7 +267,7 @@ function App({
                         : old.map((row) => (row.id === saved.id ? saved : row)),
                 );
                 if (editor) {
-                    if (!matches(saved, q, filters, fav)) {
+                    if (!matches(saved, q, filters, fav, paths.get(saved.category))) {
                         reset();
                     }
                     select(saved.id);
@@ -274,7 +279,7 @@ function App({
                 setBusy(false);
             }
         },
-        [connected, parts.length, q, filters, fav, reset],
+        [connected, parts.length, q, filters, fav, reset, paths],
     );
     const saveEntry = React.useCallback(
         async (entry: Entry) => {
@@ -527,7 +532,7 @@ function App({
                     <ScrollArea className="catalogScroll">
                         <Editor
                             demoMode={!connected}
-                            categories={names}
+                            categories={choices[0]}
                             fields={definitions}
                             t={t}
                             part={draft}

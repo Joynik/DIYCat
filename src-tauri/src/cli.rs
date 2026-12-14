@@ -1,6 +1,6 @@
 use super::*;
 use clap::{Parser, Subcommand};
-use diycat_core::Kind;
+
 use std::io::Read;
 #[derive(Parser)]
 #[command(
@@ -61,12 +61,7 @@ fn input(file: Option<PathBuf>) -> Result<Value> {
     Ok(serde_json::from_str(&data)?)
 }
 fn schema(lib: &Library) -> Result<Value> {
-    let mut fields = json!({});
-    for entry in lib.entries()? {
-        if entry.kind == Kind::Category {
-            fields[entry.name] = json!(entry.fields);
-        }
-    }
+    let mut fields = json!(lib.category_fields()?);
     for part in lib.cards()? {
         let keys = fields
             .as_object_mut()

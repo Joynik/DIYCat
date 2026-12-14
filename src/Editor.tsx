@@ -37,7 +37,7 @@ export function Editor({
 }: {
     demoMode: boolean;
     part: Part;
-    categories: string[];
+    categories: { value: string; label: string }[];
     fields: Record<string, string[]>;
     t: Translate;
     save: (part: Part) => void;
@@ -210,7 +210,7 @@ export function Editor({
                                         searchable
                                         withAsterisk
                                         label={t("Category", "Категория", "Категорія")}
-                                        data={demoMode ? opts(categories) : categories}
+                                        data={categories}
                                         {...props("category")}
                                         allowDeselect={false}
                                         onChange={changeCategory}

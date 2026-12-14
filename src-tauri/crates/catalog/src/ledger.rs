@@ -48,6 +48,8 @@ pub struct Entry {
     #[serde(default)]
     pub project: Option<i64>,
     #[serde(default)]
+    pub parent: Option<i64>,
+    #[serde(default)]
     pub lines: Vec<Line>,
     #[serde(default)]
     pub fields: Vec<String>,
@@ -76,7 +78,44 @@ pub(super) fn balances(db: &Connection) -> Result<BTreeMap<i64, i64>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
+fn categories(db: &Connection) -> Result<BTreeMap<i64, Entry>> {
+    let mut q = db.prepare("SELECT document FROM entries WHERE kind='category'")?;
+    let mut rows = BTreeMap::new();
+    for row in q.query_map([], |r| r.get::<_, String>(0))? {
+        let entry: Entry = serde_json::from_str(&row?)?;
+        rows.insert(entry.id, entry);
+    }
+    Ok(rows)
+}
+fn inherited(rows: &BTreeMap<i64, Entry>, row: &Entry) -> Result<Vec<String>> {
+    let mut path = vec![row];
+    let mut seen = BTreeSet::from([row.id]);
+    let mut next = row.parent;
+    while let Some(id) = next {
+        if !seen.insert(id) {
+            return Err("Category cycle".into());
+        }
+        let parent = rows.get(&id).ok_or("Parent category not found")?;
+        path.push(parent);
+        next = parent.parent;
+    }
+    let mut keys = BTreeSet::new();
+    Ok(path
+        .into_iter()
+        .rev()
+        .flat_map(|e| e.fields.iter())
+        .filter(|k| keys.insert(*k))
+        .cloned()
+        .collect())
+}
+
 impl Library {
+    pub fn category_fields(&self) -> Result<BTreeMap<String, Vec<String>>> {
+        let rows = categories(&self.db)?;
+        rows.values()
+            .map(|row| Ok((row.name.clone(), inherited(&rows, row)?)))
+            .collect()
+    }
     pub fn entries(&self) -> Result<Vec<Entry>> {
         let mut q = self
             .db
@@ -90,6 +129,9 @@ impl Library {
         entry.name = entry.name.trim().into();
         if entry.name.is_empty() {
             return Err("Name required".into());
+        }
+        if entry.kind != Category && entry.parent.is_some() {
+            return Err("Unexpected parent category".into());
         }
         let movement = match entry.kind {
             Purchase if entry.status == "received" => 1,
@@ -132,9 +174,13 @@ impl Library {
             return Err("Record changed. Reopen the library.".into());
         }
         if entry.kind == Category {
-            if tx.query_row("SELECT EXISTS(SELECT 1 FROM entries WHERE kind='category' AND id<>? AND lower(json_extract(document,'$.name'))=lower(?))",params![entry.id,entry.name],|r|r.get::<_,bool>(0))?{
-                return Err("Category already exists".into())
+            let rows = categories(&tx)?;
+            if rows.values().any(|other| {
+                other.id != entry.id && other.name.to_lowercase() == entry.name.to_lowercase()
+            }) {
+                return Err("Category already exists".into());
             }
+            inherited(&rows, &entry)?;
             if entry.revision > 0
                 && tx.query_row(
                     "SELECT json_extract(document,'$.name')<>? FROM entries WHERE id=?",
@@ -187,6 +233,48 @@ impl Library {
 mod tests {
     use super::*;
     use crate::{Part, initialize};
+    #[test]
+    fn category_inheritance_and_cycles() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut lib = Library::create(dir.path())?;
+        let root=lib.save_entry(serde_json::from_value(serde_json::json!({"id":-1,"revision":0,"kind":"category","name":"Root","fields":["A"]}))?)?;
+        let child = lib.save_entry(Entry {
+            id: -1,
+            revision: 0,
+            parent: Some(root.id),
+            name: "Child".into(),
+            fields: vec!["B".into()],
+            ..root.clone()
+        })?;
+        let leaf = lib.save_entry(Entry {
+            id: -1,
+            revision: 0,
+            parent: Some(child.id),
+            name: "Leaf".into(),
+            fields: vec!["A".into(), "C".into()],
+            ..root.clone()
+        })?;
+        for parent in [root.id, leaf.id, 500] {
+            assert!(
+                lib.save_entry(Entry {
+                    parent: Some(parent),
+                    ..root.clone()
+                })
+                .is_err()
+            );
+        }
+        assert_eq!(lib.category_fields()?["Leaf"], ["A", "B", "C"]);
+        let target = tempfile::tempdir()?;
+        let archive = lib.archive(target.path())?;
+        let restored = Library::open(&crate::archive::restore(&archive, target.path())?)?;
+        assert_eq!(restored.category_fields()?, lib.category_fields()?);
+        lib.save_entry(Entry {
+            parent: None,
+            ..child
+        })?;
+        assert_eq!(lib.category_fields()?["Leaf"], ["B", "A", "C"]);
+        Ok(())
+    }
     #[test]
     fn receiving_planning_spending_and_reversals() -> Result<()> {
         let db = Connection::open_in_memory()?;

@@ -16,7 +16,16 @@ import { Plus, Trash2 } from "lucide-react";
 import * as React from "react";
 
 import { categories, fields, type Part } from "./catalog";
-import { emptyEntry, emptyLine, type Entry, type Line, sections, total } from "./ledger";
+import {
+    categoryLabel,
+    categoryPaths,
+    emptyEntry,
+    emptyLine,
+    type Entry,
+    type Line,
+    sections,
+    total,
+} from "./ledger";
 import { desktop } from "./storage";
 import { Photo, Tool, type Translate, translate } from "./ui";
 
@@ -232,6 +241,25 @@ function EntryForm({
         },
         [setFieldValue],
     );
+    const paths = React.useMemo(() => categoryPaths(entries), [entries]);
+    const parents = React.useMemo(
+        () =>
+            Array.from(paths.values())
+                .filter((path) => !path.some((row) => row.id === initial.id))
+                .map((path) => ({
+                    label: categoryLabel(path) ?? "",
+                    value: String(path.at(-1)?.id),
+                })),
+        [paths, initial.id],
+    );
+    const parent = entries.find((row) => row.id === v.parent);
+    const inherited = parent
+        ? Array.from(new Set(paths.get(parent.name)?.flatMap((row) => row.fields)))
+        : [];
+    const setParent = React.useCallback(
+        (id: string | null) => setFieldValue("parent", id ? Number(id) : null),
+        [setFieldValue],
+    );
     const setProject = React.useCallback(
         (value: string | null) => setFieldValue("project", value ? Number(value) : null),
         [setFieldValue],
@@ -298,6 +326,21 @@ function EntryForm({
                         readOnly={category && initial.id > 0}
                         {...props("name")}
                     />
+                    {category && parents.length > 0 && (
+                        <Select
+                            searchable
+                            clearable
+                            label={t(
+                                "Parent category",
+                                "Родительская категория",
+                                "Батьківська категорія",
+                            )}
+                            placeholder={t("Top level", "Верхний уровень", "Верхній рівень")}
+                            data={parents}
+                            value={v.parent ? String(v.parent) : null}
+                            onChange={setParent}
+                        />
+                    )}
                     {(project || purchase) && (
                         <Select
                             label={t("Status", "Статус", "Статус")}
@@ -340,6 +383,12 @@ function EntryForm({
                         />
                     )}
                 </SimpleGrid>
+                {category && inherited.length > 0 && (
+                    <small>
+                        {t("Inherited fields", "Наследуемые поля", "Успадковані поля")} ·{" "}
+                        {inherited.join(" · ")}
+                    </small>
+                )}
                 {category && (
                     <TagsInput
                         label={t(
@@ -441,7 +490,15 @@ export function Workspace({
         (event: React.MouseEvent<HTMLButtonElement>) => navigate(Number(event.currentTarget.value)),
         [navigate],
     );
+    const paths = React.useMemo(() => categoryPaths(entries), [entries]);
     const rows = entries.filter((e) => e.kind === kind);
+    if (kind === "category") {
+        rows.sort((a, b) =>
+            (categoryLabel(paths.get(a.name)) ?? a.name).localeCompare(
+                categoryLabel(paths.get(b.name)) ?? b.name,
+            ),
+        );
+    }
     return (
         <ScrollArea className="catalogScroll">
             <main className="workspace">
@@ -505,7 +562,11 @@ export function Workspace({
                         {rows.map((e) => (
                             <button key={e.id} value={e.id} className="record" onClick={open}>
                                 <div>
-                                    <b>{e.name}</b>
+                                    <b>
+                                        {kind === "category"
+                                            ? categoryLabel(paths.get(e.name))
+                                            : e.name}
+                                    </b>
                                     <small>
                                         {[
                                             e.group,
@@ -531,7 +592,11 @@ export function Workspace({
                                     {kind === "purchase"
                                         ? total(e).toFixed(2) + " ₴"
                                         : kind === "category"
-                                          ? parts.filter((p) => p.category === e.name).length
+                                          ? parts.filter((p) =>
+                                                paths
+                                                    .get(p.category)
+                                                    ?.some((row) => row.id === e.id),
+                                            ).length
                                           : "›"}
                                 </strong>
                             </button>

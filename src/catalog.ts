@@ -57,11 +57,19 @@ export const demo: Part[] = [
         values: Object.fromEntries(data.map((v, i) => [fields[category][i], v])),
     });
 });
-export function matches(p: Part, q: string, filters: string[], favorites: boolean) {
+export function matches(
+    p: Part,
+    q: string,
+    filters: string[],
+    favorites: boolean,
+    path?: { name: string }[],
+) {
     const [category, status, activity, stock] = filters;
     return (
         (!favorites || p.favorite) &&
-        (!category || category === p.category) &&
+        (!category ||
+            category === p.category ||
+            path?.some((row) => row.name === category) === true) &&
         (!status || status === p.status) &&
         (!activity || p.active === (activity === "Active")) &&
         (!stock ||

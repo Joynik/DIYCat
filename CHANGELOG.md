@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Organize local categories in a tree and inherit parent fields in the editor and CLI.
+
 ## 0.1.0 — 2026-12-14
 
 ### Added
