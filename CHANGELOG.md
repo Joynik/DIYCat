@@ -1,0 +1,18 @@
+# Changelog
+
+## Unreleased
+
+### Added
+
+- Prepare Apple Silicon disk images and a Homebrew cask for tagged releases.
+- Load visible images on demand and roll back new files after failed imports.
+- Bundle a JSON CLI with previews, revision checks, history and component restoration.
+- Compare purchases at their recorded rate and the latest available NBU rates.
+- Back up, restore and relocate local libraries with verified ZIP snapshots.
+- Track project requirements, purchases, receipts, expenses, custom categories and notes.
+- Create or reopen a local SQLite library with versioned component cards and WebP photos.
+- Keep interface preferences and the library location in `~/.config/diycat/diycat.toml`.
+- Record application errors in bounded local logs without including catalog content.
+- Explore a macOS preview with nine demo components, grid and list views, filters, favorites,
+  storage locations and a component editor.
+- Choose English, Russian or Ukrainian, switch themes and customize the accent color.
