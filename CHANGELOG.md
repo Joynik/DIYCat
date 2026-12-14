@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-14
+
 ### Added
 
 - Choose default statuses and the range separator independently of list order.
@@ -25,7 +27,7 @@
 - Find items across purchase orders by component, seller, order or tracking number.
 - Filter by category, status, store or carrier and sort by price, quantity or delivery details.
 - Copy a purchase line to record separate prices, sellers and tracking for the same component.
-- Configure pending purchase stages, including In transit. Only Received adds to stock.
+- Configure pending purchase stages, including In transit. Received always adds to stock.
 
 ## 0.3.0 — 2026-12-14
 
