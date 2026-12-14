@@ -1,18 +1,23 @@
-# Работа с агентом
+# Using the CLI with an agent
 
-Откройте библиотеку в DIYCat. После этого приложение можно закрыть. Подключите к агенту
-[навык DIYCat](../skills/diycat/SKILL.md). В начале сессии выберите ручной, полуавтоматический или
-автоматический режим. В ручном режиме агент покажет изменения и дождётся подтверждения.
+Open a library in DIYCat first. You can then close the app. The bundled command-line interface (CLI)
+uses the same library.
+
+Give your agent the [DIYCat skill](../skills/diycat/SKILL.md). At the start of each session, choose
+how the agent should handle edits.
+
+- **Manual** shows the proposed changes and waits for your approval before each write.
+- **Semi-automatic** applies straightforward edits and asks about ambiguous or bulk changes.
+- **Automatic** completes the requested edits within the agreed scope and reports the results.
 
 ```text
-Запрос → Поиск дублей → Предварительный просмотр → Сохранение → Проверка
+Request → Duplicate search → Preview → Save → Verify
 ```
 
-## Пример для терминала
+## Preview a new component
 
-Пример предполагает, что вы создали категорию Sensors. Подставьте свою категорию из вывода
-categories. Укажите путь к установленной сборке. Команды возвращают JSON. Пример только показывает
-изменения.
+Set `app` to the executable in your installed copy of DIYCat. Catalog commands return JSON. The
+example assumes you have a category named `Sensors`. Use an exact name from `categories`.
 
 ```sh
 app=/Applications/DIYCat.app/Contents/MacOS/diycat
@@ -22,16 +27,31 @@ app=/Applications/DIYCat.app/Contents/MacOS/diycat
 echo '{"name":"BME280","category":"Sensors"}' | "$app" create --dry-run
 ```
 
-Для записи повторите команду без `--dry-run`. Вместо стандартного ввода можно указать
-`--file card.json`. Подставьте реальный номер карточки и версию из `get`.
+Review the preview. To save, repeat the command without `--dry-run`. You can pass `--file card.json`
+instead of piping JSON into `create` or `update`.
+
+## Edit a card and restore a revision
+
+Use the ID from `search` or `create` and the current revision from `get`. This example previews a
+change to card 1 at revision 1.
 
 ```sh
 "$app" get 1
 echo '{"revision":1,"maker":"Bosch"}' | "$app" update 1 --dry-run
+```
+
+After saving the update, check the current revision again. If the card is now at revision 2, preview
+restoring revision 1.
+
+```sh
 "$app" history 1
+"$app" get 1
 "$app" restore 1 1 --revision 2 --dry-run
 ```
 
-Команда restore создаёт новую версию карточки. Остаток определяют операции склада. Поле values
-заменяется целиком. CLI сохраняет фотографии при правке. Для добавления фото используйте приложение.
-Вернитесь в окно каталога для обновления. Открытая форма сохраняет черновик.
+Saving a restore creates a new revision. Stock still reflects receipts and expenses. An update that
+includes `values` replaces the entire object. Preserve any existing fields you want to keep. The CLI
+retains photos during edits. Add new photos in the app.
+
+Return to the catalog window to refresh it. If an editor is open, DIYCat keeps your draft. If the
+revision has changed, review the latest card before trying to save again.

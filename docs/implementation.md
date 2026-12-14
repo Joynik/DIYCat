@@ -1,88 +1,106 @@
-# Техническое устройство DIYCat
+# How DIYCat works
 
-## Состояние реализации
+## Build and test on macOS
 
-Прототип использует Tauri 2, React и Mantine. Для локальной сборки на macOS нужны Rust, Bun и
-инструменты разработчика Xcode. В корне выполните `bun install --frozen-lockfile`, затем
-`bunx --no-install tauri build --debug --bundles app`. Для запуска разработки используйте
-`mise run start`. Тесты фильтрации запускает `bun test tests/catalog.test.ts`.
+DIYCat uses Tauri 2, React and Mantine. Install Rust, Bun and the Xcode command line tools. From the
+repository root, run the following commands.
 
-В режиме демонстрации данные из `src/catalog.ts` живут в памяти окна. Для работы с личной
-библиотекой `src/storage.ts` вызывает команды Tauri. Они передают карточки в Rust-библиотеку
-`src-tauri/crates/catalog`. Код открывает SQLite без флага создания при повторном запуске. Если путь
-недоступен или идентификатор изменился, операция прерывается.
-
-При сохранении ядро сверяет ревизию, обновляет карточку и пишет её версию в журнал изменений в одной
-транзакции SQLite. Снимки хранятся в папке images под именем из SHA-256. При импорте ядро учитывает
-ориентацию, уменьшает длинную сторону до 2000 пикселей и кодирует WebP. Оригинал на месте импорта
-остаётся без изменений. Каталог запрашивает видимые фотографии по имени и проверяет SHA-256. Для
-списка ядро создаёт миниатюры до 320 пикселей. При ошибке импорта оно удаляет новые файлы.
-
-Путь к библиотеке и интерфейс сохраняются в одном TOML-файле. Rust проверяет содержимое, записывает
-новую версию во временный файл рядом и атомарно заменяет прежнюю. Диагностика фиксирует время Unix,
-версию приложения, название операции и категорию ошибки. Содержимое карточек, исходные сообщения об
-ошибках и пути в журнал не попадают. Режим incognito исключает зависимость от постоянного хранилища
-WebKit. Системные журналы и кэши управляются самой macOS.
-
-## Учёт остатков в прежней версии
-
-Свойство `Product.quantity` в `old/catalog/models.py` вычисляет остаток по операциям. Статусы
-закупок определяют, какие позиции уже поступили на склад.
-
-```text
-Остаток = прежние партии + полученные позиции закупок − списания на проекты
+```sh
+bun install --frozen-lockfile
+bunx --no-install tauri build --debug --bundles app
 ```
 
-Плановый состав проекта не участвует в расчёте. При переносе одну и ту же поставку нельзя
-одновременно учитывать как прежнюю партию и как позицию закупки.
+The debug app is in `src-tauri/target/debug/bundle/macos/`. With mise installed, use
+`mise run start` for development. Run `bun test tests/catalog.test.ts` for catalog filter tests.
 
-## Целевая архитектура
+## Architecture
 
 ```text
-React и Mantine → Tauri ─┐
-                         ├→ Ядро Rust → SQLite и локальные файлы
-Встроенный CLI ──────────┘
+React and Mantine → Tauri ─┐
+                           ├→ Rust core → SQLite and local files
+Bundled CLI ───────────────┘
 ```
 
-Ядро проверяет данные и рассчитывает остатки для обоих клиентов. Одна локальная библиотека
-объединяет базу, фотографии и вложения. В папку Google Drive попадают готовые архивы библиотеки.
-Дамп SQLite без файлов недостаточен для полного восстановления.
+The Rust core validates data and calculates stock for both clients. Each library contains its
+database, photos and attachments. A database dump alone cannot restore the complete library.
 
-## Проверка расчёта при переносе
+In demo mode, the window keeps sample data from `src/catalog.ts` in memory. For a local library,
+`src/storage.ts` invokes Tauri commands that pass cards to `src-tauri/crates/catalog`. When
+reopening a library, the core opens SQLite without the create flag. It stops if the path is
+unavailable or the library identifier has changed.
 
-Используйте изолированную SQLite в памяти и подготовленные данные. Для прежней партии из двух
-деталей, пяти полученных и трёх списанных ожидаемый остаток равен четырём. Добавление ожидаемой
-поставки или плановой потребности не должно менять результат. Рабочую библиотеку и её копии для
-тестов не используйте.
+## Card revisions and photos
 
-## Движение компонентов
+The core checks the revision, updates the card and records its history in one SQLite transaction. It
+stores photos in `images/` using filenames derived from SHA-256.
 
-Схема SQLite версии 2 хранит проекты, закупки, расходы, заметки и пользовательские категории в
-entries. В positions каждой позиции соответствует направление движения. Получение добавляет
-количество, расход вычитает, заказ и план проекта оставляют остаток прежним. Представление stock
-группирует движения по компоненту. При редактировании ядро заменяет позиции в транзакции и
-проверяет, что остатки не стали отрицательными. Перед обновлением базы версии 1 ядро сохраняет
-снимок SQLite рядом с ней. Фотографии при этом не меняются.
+On import, the core applies the photo orientation, limits the longest side to 2,000 pixels and
+encodes the result as WebP. The original file stays untouched. The catalog requests visible photos
+by filename. The core verifies each digest and generates previews up to 320 pixels across. If an
+import fails, it removes the new files.
 
-## Снимки библиотеки
+## Settings and diagnostics
 
-Ядро использует VACUUM INTO, проверяет SHA-256 файлов, целостность SQLite и внешние ключи.
-Публикация архива происходит после пробной распаковки. Блокировка записи находится в
-`~/.config/diycat/engine/writer.lock`. Список созданных архивов хранится в секции backup файла TOML.
-При смене папки список начинается заново. Приложение не управляет синхронизацией Google Drive.
+DIYCat stores the library location and interface settings in a single TOML file. Rust validates the
+settings, writes a temporary file in the same directory and atomically replaces the previous file.
 
-## Иерархия категорий
+Diagnostics record the Unix timestamp, app version, operation and error category. Logs exclude card
+contents, raw error messages and paths. The WebView uses private browsing mode. macOS manages its
+own system logs and caches.
 
-Поле parent записи категории содержит локальный идентификатор родителя. Без него запись находится на
-верхнем уровне. Ядро проверяет цепочку внутри транзакции SQLite. Редактор и CLI объединяют поля от
-корня к листу, сохраняя первое вхождение каждого имени. Архив содержит цепочки вместе с базой.
+## Stock movements
 
-## Прерванный импорт фотографий
+SQLite schema version 2 stores projects, purchases, expenses, notes and user categories in
+`entries`. Each line in `positions` has a movement direction. A receipt adds units and an expense
+subtracts them. Orders and project plans leave stock unchanged.
 
-Для нового WebP ядро создаёт временный файл в корне библиотеки. Жёсткая ссылка в images указывает на
-тот же файл. После фиксации карточки ядро удаляет временную ссылку. При повторном открытии
-библиотеки оно обрабатывает оставшиеся ссылки внутри транзакции записи.
+The `stock` view groups movements by component. When a record changes, the core replaces its lines
+in one transaction and checks for negative balances. Before upgrading a version 1 database, it saves
+a SQLite snapshot beside the original. Photos remain unchanged.
 
-Если карточка или её история используют снимок, файл остаётся в images. Иначе ядро удаляет файл
-только после проверки, что обе ссылки указывают на один объект файловой системы. Остальные снимки
-оно не сканирует для удаления.
+## Legacy stock calculations
+
+The archived Django implementation calculates `Product.quantity` from transactions in
+`old/catalog/models.py`. The legacy source is local and excluded from the public repository.
+Purchase status determines which items have arrived.
+
+```text
+Stock = legacy batches + received purchase items − actual project expenses
+```
+
+Exclude planned project requirements. During migration, count each delivery once, even if a legacy
+batch and a purchase line both describe it.
+
+### Verify migration calculations
+
+Use an isolated in-memory SQLite database with synthetic records. Two units from an old batch plus
+five received units minus three used units must leave four. Adding a pending delivery or a planned
+requirement must leave the result unchanged. Never test against a working library or a copy of it.
+
+## Library snapshots
+
+The core uses `VACUUM INTO` to take a consistent snapshot. It extracts the archive into a temporary
+directory and checks file digests, SQLite integrity and foreign keys before publishing the ZIP.
+
+The writer lock lives at `~/.config/diycat/engine/writer.lock`. The `backup` section of the TOML
+file tracks created archives. Selecting another destination starts a new list. Google Drive handles
+cloud synchronization.
+
+## Changes after 0.1.0
+
+### Category hierarchy
+
+The `parent` field stores the local ID of the parent category. A category without a parent sits at
+the top level. The core validates the parent chain inside a SQLite transaction. The editor and CLI
+combine fields from root to leaf, keeping the first occurrence of each name. Backups preserve these
+relationships in the database.
+
+### Interrupted photo imports
+
+For a new WebP image, the core creates a temporary file in the library root and a hard link in
+`images/`. After committing the card, it removes the temporary link. On reopening the library, it
+processes remaining links inside a write transaction.
+
+If a card or its history references the image, the file stays in `images/`. Otherwise, the core
+removes the image only after confirming that both links point to the same file. It leaves unrelated
+photos alone.

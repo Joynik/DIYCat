@@ -1,120 +1,126 @@
-# Работа с каталогом
+# Using DIYCat
 
-## Первый запуск
+## Open a library
 
-Для постоянной работы выберите «Создать в пустой папке». Укажите отдельную папку на Mac. Для
-готового каталога выберите «Открыть библиотеку» и укажите папку с `catalog.sqlite3`. При следующем
-запуске приложение откроет выбранную библиотеку. Если диск отключён, подключите его и откройте
-библиотеку снова. Создавать её заново не нужно.
+Choose **Create in an empty folder** and select a dedicated folder on your Mac. To use an existing
+catalog, choose **Open existing library** and select the folder containing `catalog.sqlite3`.
 
-Новая библиотека пуста. Откройте «Категории», нажмите «Добавить» и задайте название и поля. Их
-хранит локальная база библиотеки. Резервная копия включает категории и характеристики. DIYCat не
-отправляет содержимое библиотеки на GitHub.
+DIYCat reopens the selected library at startup. If the drive is disconnected, reconnect it and open
+the existing library again.
 
-В режиме «Демо без сохранения» доступны девять примеров. Изменения демонстрационных карточек
-исчезнут после выхода или подключения библиотеки.
+A new library starts empty. Open **Categories**, click **Add** and enter a name. Press Enter after
+each specification name. Choose the name carefully because you cannot rename a saved category.
+DIYCat stores categories and fields in the local database and includes them in backups. It never
+uploads your catalog to GitHub.
 
-## Оформление и настройки
+Choose **Explore demo** to try nine sample components. Demo edits disappear when you quit or connect
+a library.
 
-Откройте Appearance внизу левой панели. Выберите English, Русский или Українська. Здесь же можно
-изменить тему и цвет акцента. Кнопка с лапкой в просмотре отмечает избранное. Лапка рядом с поиском
-фильтрует список. Для поиска нажмите ⌘K.
+## Customize the interface
 
-## Как найти деталь
+Open **Appearance** at the bottom of the sidebar. Choose English, Russian or Ukrainian. Use
+**Dark mode** and **Accent color** to customize the theme.
 
-1. Откройте раздел «Компоненты» и введите маркировку, например BME280.
-2. Выберите строку в таблице или фотографию в сетке.
-3. Проверьте остаток и место хранения в правой панели.
+Click the arrow on the sidebar divider to collapse the sidebar. Click it again to restore the
+labels.
 
-Если для места хранения настроен органайзер, панель подсветит нужную ячейку. Стрелка на границе меню
-освобождает место для каталога. Нажмите её снова, чтобы вернуть подписи.
+## Find a component
 
-## Как создать карточку
+1. Open **Components**, press ⌘K and enter a marking such as `BME280`.
+2. Select a table row or a photo in the grid.
+3. Check the stock and storage location in the preview pane.
 
-1. Нажмите «Добавить компонент». На вкладке «Основное» укажите название и категорию.
-2. Откройте «Характеристики». Категория определяет доступные поля и единицы измерения.
-3. При необходимости добавьте заметку, перетащите фотографии в галерею и выберите место хранения.
-4. Нажмите «Создать компонент», чтобы сохранить всю карточку.
+For supported organizer locations, the preview highlights the bin. Click the paw in the preview to
+mark a favorite. Click the paw beside the search box to show only favorites.
 
-```text
-Название и категория → Характеристики → Фотографии и место хранения → Сохранение
-```
+## Create or edit a component
 
-Для изменения карточки выберите компонент и нажмите «Редактировать». Изменения на всех вкладках
-сохраняются вместе.
-
-## Учёт остатков
-
-Создание карточки описывает деталь. Количество зависит от поступлений и списаний. Например, вы
-заказали пять датчиков. До получения заказа остаток равен нулю. После получения на складе пять
-датчиков. Добавление двух датчиков в план проекта сохраняет остаток. После фактического списания
-двух датчиков останется три.
-
-## Где находятся настройки и ошибки
-
-В Finder нажмите ⇧⌘G и введите `~/.config/diycat/`.
-
-- `diycat.toml` хранит язык, тему, акцент, состояние меню и просмотра, вид каталога и путь к
-  библиотеке с её идентификатором.
-- `logs/errors.log` появляется при первой зарегистрированной ошибке. При достижении 1 МиБ приложение
-  сохраняет предыдущий журнал под именем `errors.1.log`.
-
-Для резервной копии настроек достаточно файла `diycat.toml`. Восстанавливайте его при закрытом
-приложении. Базу данных и фотографии копируйте отдельно вместе со всей библиотекой. Если после
-восстановления путь изменился, откройте существующую библиотеку в новой папке.
-
-## Закупка и расход
-
-1. Откройте «Закупки» и нажмите «Добавить». Укажите магазин и номер заказа.
-2. Добавьте компоненты. Для каждой позиции укажите количество, цену за штуку и валюту.
-3. После получения заказа смените статус на «Получено». Проверьте остатки в каталоге.
-4. В разделе «Проекты» создайте проект и укажите необходимые компоненты.
-5. В разделе «Расходы» выберите проект и спишите фактически использованные детали.
+1. Click **Add component**. On the **Details** tab, enter a name and choose a category.
+2. Open **Specifications**. The category determines the available fields and units.
+3. Add notes, drag photos into the gallery and choose a storage location as needed.
+4. Click **Create component** to save the entire card.
 
 ```text
-Заказ → Получение → Остаток на складе → Списание на проект
+Name and category → Specifications → Photos and storage → Save
 ```
 
-Чтобы исправить запись, нажмите на неё в списке. После сохранения приложение учтёт разницу. Отмена
-получения невозможна, если после неё остаток станет отрицательным.
+To edit a card, select a component and click **Edit component**. DIYCat saves changes across all
+tabs together. Use **Notes** in the sidebar for standalone notes.
 
-В «Категориях» можно добавить категорию и ввести названия характеристик через Enter. Имя
-пользовательской категории после сохранения изменить нельзя. Заметки доступны через отдельный раздел
-бокового меню.
+## Understand stock
 
-## Резервные копии и перенос
+Creating a card describes the component. Receipts and expenses determine how many units you have.
 
-1. Откройте «Оформление». Выберите папку вне библиотеки. Для облачной копии выберите папку Google
-   Drive.
-2. Настройте копирование при запуске, при выходе или ежедневно с указанного часа по местному
-   времени.
-3. Укажите число последних копий. По умолчанию DIYCat хранит десять архивов этой библиотеки.
-4. Нажмите «Создать копию». Дождитесь имени ZIP и проверьте синхронизацию в Google Drive.
+Suppose you order five sensors and have none on hand. Stock stays at zero until you receive the
+order. It then rises to five. Planning to use two sensors in a project leaves five in stock.
+Recording the two sensors as an expense leaves three.
+
+## Record purchases and expenses
+
+1. Open **Purchases** and click **Add**. Enter the store and order number.
+2. Add each component with its quantity, unit price and currency.
+3. When the order arrives, change its status to **Received** and check the stock.
+4. In **Projects**, create a project and list the components you need.
+5. In **Expenses**, choose the project and record the parts you actually used.
 
 ```text
-Библиотека → Снимок SQLite и файлы → Проверка ZIP → Папка синхронизации
+Order → Receipt → Stock on hand → Project expense
 ```
 
-Расписание работает при открытом приложении. Автоматические копии пропускают неизменённые данные.
-Ручные копии входят в общий лимит. Архивы содержат данные без шифрования. Доступ к папке определяет
-владелец. Настройки сохраняйте отдельно.
+To correct a record, click it in the list and save your changes. DIYCat applies the difference. It
+blocks a receipt reversal that would leave negative stock.
 
-Для восстановления нажмите «Восстановить ZIP», выберите свой архив и родительскую папку. Для
-переноса нажмите «Перенести с копией» и выберите родительскую папку. В обоих случаях DIYCat создаёт
-подпапку `DIYCat Library` и переключается на неё. Исходная библиотека остаётся на месте.
+## Compare exchange rates
 
-## Курс покупки
+When you open a purchase form, DIYCat requests USD, EUR and CNY rates from the National Bank of
+Ukraine (NBU). Select the currency after the rates load or enter the rate manually. For a past
+purchase, enter the rate you actually paid.
 
-При открытии формы закупки DIYCat запрашивает курсы USD, EUR и CNY у НБУ. Выберите валюту после
-загрузки курса или введите курс вручную. Для старой покупки укажите фактический курс на дату оплаты.
-Под итогом видно стоимость по курсам НБУ на указанную дату. Просмотр сохраняет исходный курс.
+Below the original total, DIYCat shows the equivalent at the NBU rates for the displayed date.
+Viewing this comparison preserves the recorded rate.
 
-## Подкатегории
+## Back up and move a library
 
-В разделе «Категории» создайте основную категорию. Затем добавьте вторую и выберите первую в поле
-«Родительская категория». Для возврата на верхний уровень очистите это поле. Категорию нельзя
-поместить внутрь собственной ветки. Имена категорий уникальны в пределах библиотеки.
+1. Open **Appearance** and click **Choose folder · Google Drive**. Select a folder outside your
+   library. For cloud backups, choose a folder that Google Drive syncs.
+2. Enable **On launch**, **On quit** or **Daily**. For daily backups, set the local hour.
+3. Choose how many archives to keep. The default is ten per library.
+4. Click **Back up now**. Wait for the ZIP filename, then check the sync status in Google Drive.
 
-Например, у категории «Датчики» есть поле «Питание». Подкатегория «Температурные датчики» добавляет
-поле «Диапазон». В карточке доступны оба поля. Фильтр «Датчики» включает детали всей ветки. При
-переносе ветки уже заполненные значения остаются в карточках.
+```text
+Library → SQLite snapshot and files → ZIP verification → Backup folder
+```
+
+Daily backups run while the app is open. Automatic backups skip unchanged data. Manual backups count
+toward the retention limit. ZIP archives are unencrypted, so restrict access to the destination
+folder. Back up your app settings separately.
+
+To restore a backup, click **Restore ZIP**, choose your archive and select a parent folder. To move
+your library, click **Copy and switch** and select a parent folder.
+
+Both actions create a new `DIYCat Library` subfolder and switch to it. Choose a destination where
+that subfolder does not already exist. The original library remains available.
+
+## Find settings and error logs
+
+In Finder, press ⇧⌘G and enter `~/.config/diycat/`.
+
+- `diycat.toml` stores the language, theme, accent, sidebar and preview state, catalog layout,
+  library path and identifier, and backup settings.
+- `logs/errors.log` appears after the first recorded error. When the file reaches 1 MiB, DIYCat
+  keeps one previous log as `errors.1.log`.
+
+Copy `diycat.toml` to back up the settings. Quit DIYCat before restoring it. Back up the database
+and photos together using the library backup feature. If the path changes after restoration, open
+the existing library in its new folder.
+
+## Organize subcategories
+
+**Available in the development build after 0.1.0.** Create a top-level category in **Categories**.
+Add a second category and select the first under **Parent category**. Clear that field to move a
+category back to the top level. Names must be unique across the library. You cannot move a category
+under one of its descendants.
+
+For example, give **Sensors** a **Supply voltage** field. Add **Temperature sensors** beneath it
+with a **Range** field. A component in the subcategory has both fields. Filtering by **Sensors**
+includes the whole branch. Moving the branch preserves values already entered on cards.

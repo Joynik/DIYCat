@@ -1,8 +1,9 @@
-# Документация DIYCat
+# DIYCat documentation
 
-- [Работа с каталогом](usage.md) — поиск деталей, заполнение карточки и учёт остатков.
-- [CLI и агент](cli.md) — поиск, проверка, сохранение и отмена правок.
-- [Техническое устройство](implementation.md) — состояние реализации, границы модулей и расчёты.
-- [Упаковка для Homebrew](distribution.md) — автоматический выпуск для Apple Silicon.
+- [User guide](usage.md) covers components, stock, projects and backups.
+- [CLI and agents](cli.md) explains how to search, preview, save and undo edits.
+- [Implementation](implementation.md) describes the architecture, storage and stock calculations.
+- [Distribution](distribution.md) covers Homebrew installation, updates and automated releases for
+  Apple Silicon.
 
-[О проекте и установке](../README.md)
+[About DIYCat](../README.md)

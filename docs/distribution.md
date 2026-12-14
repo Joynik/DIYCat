@@ -1,50 +1,54 @@
-# Выпуск DIYCat для Apple Silicon
+# DIYCat distribution for Apple Silicon
 
-```text
-Тег → Тесты и сборка → Проверка DMG → GitHub Release → main в Joynik/homebrew-tap
-```
+## Install and update
 
-## Подготовка выпуска
-
-1. Укажите версию в `src-tauri/Cargo.toml` и обновите `src-tauri/Cargo.lock`.
-2. Перенесите изменения из Unreleased в раздел вида `## 0.1.0 — 2026-12-14` в CHANGELOG.md.
-3. Проверьте сборку, закоммитьте изменения и согласуйте публикацию.
-4. Отправьте main и соответствующий тег формата `MAJOR.MINOR.PATCH` без префикса v.
-
-Обычный push в main не публикует приложение. Тег запускает
-[сборку](../.github/workflows/build-macos.yml). Она проверяет тесты и версию приложения, создаёт DMG
-для arm64 и проверяет подпись внутри образа. Подпись локальная (ad hoc). Сборка не проходит
-нотариальное заверение Apple.
-
-## Обновление Homebrew
-
-После публикации [задача Homebrew](../.github/workflows/homebrew.yml) проверяет последний стабильный
-выпуск. Она получает SHA-256 файла `DIYCat-<версия>-macos-arm64.dmg` из GitHub и отправляет
-изменения в main репозитория Joynik/homebrew-tap через SSH.
-
-При первом выпуске задача создаёт `Casks/diycat.rb`, добавляет пакет в таблицу README и исключает
-его из ежедневного обновления сторонних пакетов. Cask устанавливает DIYCat.app и команду diycat. Как
-в Patchbay, после установки cask снимает атрибут карантина с приложения.
-
-В tap открытому ключу DIYCat release updater разрешена запись. Закрытый ключ хранится в секрете
-Actions `HOMEBREW_TAP_SSH_KEY` репозитория DIYCat. Доступ к изменению файлов автоматизации и
-созданию тегов следует предоставлять только доверенным участникам.
-
-Если публикация прошла, а обновление tap завершилось ошибкой, запустите **Update Homebrew tap** в
-Actions вручную. Введите номер опубликованной версии без v. Повторный запуск пропустит устаревший
-выпуск и не создаст коммит без изменений.
-
-## Установка и обновление
-
-После первого успешного обновления tap установите приложение.
+Once the Homebrew tap contains the first release, install DIYCat with this command.
 
 ```sh
 brew install --cask joynik/tap/diycat
 ```
 
-Для последующих обновлений выполните обе команды после завершения задачи Homebrew.
+The cask installs `DIYCat.app` and links the bundled `diycat` command. It removes the macOS
+quarantine attribute from the installed app. The build uses an ad hoc signature and has no Apple
+notarization.
+
+For subsequent releases, wait for the Homebrew workflow to finish, then run both commands.
 
 ```sh
 brew update
 brew upgrade --cask joynik/tap/diycat
 ```
+
+## Prepare a release
+
+```text
+Tag → Tests and build → DMG verification → GitHub Release → Joynik/homebrew-tap main
+```
+
+1. Set the version in `src-tauri/Cargo.toml` and update `src-tauri/Cargo.lock`.
+2. Move the unreleased changes in `CHANGELOG.md` under a dated heading such as
+   `## 0.1.0 — 2026-12-14`.
+3. Verify the build, commit the changes and obtain approval to publish.
+4. Push `main` and the matching `MAJOR.MINOR.PATCH` tag without a leading `v`.
+
+Pushing only `main` does not publish a release. The tag triggers the
+[macOS build workflow](../.github/workflows/build-macos.yml). It runs the tests, checks the app
+version, builds an arm64 disk image and verifies the signature inside the mounted image.
+
+## Update the Homebrew tap
+
+After publication, the [Homebrew workflow](../.github/workflows/homebrew.yml) checks that the tag
+matches the latest stable release. It reads the SHA-256 digest for
+`DIYCat-<version>-macos-arm64.dmg` from GitHub and pushes the changes over SSH to `main` in
+`Joynik/homebrew-tap`.
+
+On the first release, the workflow creates `Casks/diycat.rb`, lists DIYCat in the tap README and
+excludes it from the daily third-party package updater.
+
+The tap grants write access to the **DIYCat release updater** deploy key. The DIYCat repository
+stores the private key in the `HOMEBREW_TAP_SSH_KEY` Actions secret. Limit workflow edits and tag
+creation to trusted maintainers.
+
+If publication succeeds but the tap update fails, run **Update Homebrew tap** manually in GitHub
+Actions. Enter the published version without a leading `v`. The workflow skips older releases and
+creates a commit only when files change.

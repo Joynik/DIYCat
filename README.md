@@ -1,27 +1,27 @@
 # DIYCat
 
-DIYCat — личный каталог электронных компонентов и DIY-проектов для macOS. Он поможет ответить на три
-вопроса перед сборкой проекта. Какие детали уже есть? Где они лежат? Что ещё нужно купить?
+DIYCat is a personal catalog for electronic components and DIY projects on macOS. Before you start a
+build, check which parts you have, where you keep them and what you still need to buy.
 
-Например, для домашней метеостанции нужен датчик BME280. В каталоге можно найти его по маркировке,
-увидеть остаток и номер ячейки, а затем добавить датчик в состав проекта.
+For example, if your weather station needs a BME280 sensor, search for its model number. You can
+check the quantity in stock, find the storage bin and add the sensor to your project.
 
-Каталог и фотографии хранятся на Mac. Для резервных копий можно выбрать папку Google Drive.
+Your catalog and photos stay on your Mac. You can save backups to a folder that Google Drive syncs.
 
-## Установка
+## Install on Apple Silicon
 
-На Mac с Apple Silicon установите DIYCat через Homebrew после публикации пакета.
+Once the cask is available in the Joynik Homebrew tap, install DIYCat with Homebrew.
 
 ```sh
 brew install --cask joynik/tap/diycat
 ```
 
-[Установка и обновление](docs/distribution.md) ·
-[Выпуски для macOS](https://github.com/Joynik/DIYCat/releases)
+[Installation and updates](docs/distribution.md) ·
+[macOS releases](https://github.com/Joynik/DIYCat/releases)
 
-При первом запуске выберите пустую папку для новой библиотеки или откройте существующую. Для
-знакомства с каталогом можно выбрать деморежим. В нём изменения не сохраняются.
+On first launch, choose an empty folder for a new library or open an existing library. To try DIYCat
+first, choose **Explore demo**. Changes in demo mode are temporary.
 
-## Подробнее
+## Learn more
 
-[Руководства по каталогу и CLI](docs/README.md)
+[Read the user guide and CLI documentation](docs/README.md)
