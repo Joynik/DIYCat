@@ -169,3 +169,37 @@ The optional SQLite document field `noteOrder` defaults to zero. New and unranke
 in descending ID order. The desktop sends the complete ordered list of note IDs and revisions to
 `reorder_notes`. An immediate transaction checks the list against the current library and assigns
 one-based ranks. Only changed ranks advance revisions. Ordinary edits preserve the stored rank.
+
+## Category tree (after 0.3.0)
+
+Drag and drop and the keyboard-accessible move dialog share the same `move_category` command. Both
+send the source ID, the destination parent (null for the root), the complete destination sibling
+order and the revisions of all categories. Pagination only affects the view.
+
+An immediate SQLite transaction checks the revision map, parent chain and sibling membership. It
+writes one-based `categoryOrder` values and advances revisions only for changed rows. Descendants
+retain their parent IDs. A change of parent also triggers validation of existing component
+specifications against the new inheritance chain. A conflict rolls back the whole move.
+
+## Desktop equivalents of web workflows
+
+- The local profile supplies the display name, email and avatar. The desktop has no server login,
+  administrator roles or shared account database.
+- SQLite stores the catalog and its reference lists. The library folder holds photos. Media checks
+  include historical references before offering cleanup of unused files.
+- ZIP snapshots replace remote database and photo synchronization. Google Drive can sync the backup
+  folder. Keep the working database outside that folder.
+- The editor, CLI and CSV importer use the same component status default. Purchase records retain
+  their original costs when exchange rates change.
+
+## Verify exchange-rate providers
+
+From `src-tauri`, run the optional network test with the following command.
+
+```sh
+cargo test --offline --locked --workspace live_rate_providers -- --ignored
+```
+
+The offline flag applies to Cargo dependency resolution. The test itself requests public quotes from
+the National Bank of Ukraine and checks USD and EUR cash rates from Minfin. It sends no library
+data. The default test suite skips this check so it can run without network access.

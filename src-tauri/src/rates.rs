@@ -140,3 +140,16 @@ fn parses_cash_quote_only_from_average_row() {
     );
     assert_eq!(parse_cash("Other 42"), None);
 }
+
+#[test]
+#[ignore = "Requires public exchange-rate providers"]
+fn live_rate_providers() -> Result<(), String> {
+    tauri::async_runtime::block_on(async {
+        let quote = fetch().await?;
+        assert_eq!(quote.values.len(), 3);
+        for currency in ["USD", "EUR"] {
+            assert!(cash_rate(currency.into()).await? > 0);
+        }
+        Ok(())
+    })
+}
