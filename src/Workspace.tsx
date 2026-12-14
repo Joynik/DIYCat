@@ -8,6 +8,7 @@ import {
     Select,
     SimpleGrid,
     Stack,
+    Switch,
     TagsInput,
     Textarea,
     TextInput,
@@ -317,6 +318,11 @@ function EntryForm({
         (id: string | null) => setFieldValue("parent", id ? Number(id) : null),
         [setFieldValue],
     );
+    const toggleActive = React.useCallback(
+        (event: React.ChangeEvent<HTMLInputElement>) =>
+            setFieldValue("inactive", !event.currentTarget.checked),
+        [setFieldValue],
+    );
     const setProject = React.useCallback(
         (value: string | null) => setFieldValue("project", value ? Number(value) : null),
         [setFieldValue],
@@ -458,6 +464,17 @@ function EntryForm({
                         />
                     )}
                 </SimpleGrid>
+                {(category || project) && (
+                    <Switch
+                        checked={!v.inactive}
+                        onChange={toggleActive}
+                        label={
+                            category
+                                ? t("Active category", "Активная категория", "Активна категорія")
+                                : t("Active project", "Активный проект", "Активний проєкт")
+                        }
+                    />
+                )}
                 {category && inherited.length > 0 && (
                     <small>
                         {t("Inherited fields", "Наследуемые поля", "Успадковані поля")} ·{" "}
@@ -615,14 +632,27 @@ export function Workspace({
                 ),
             );
         }
+        if (demoMode && kind === "category") {
+            const samples = categories.map((c, i) => ({
+                ...emptyEntry("category"),
+                id: -i - 1,
+                name: translate(t, c),
+            }));
+            return [...samples, ...selected];
+        }
         return selected;
-    }, [entries, kind, paths]);
+    }, [entries, kind, paths, demoMode, t]);
     const journal = useJournal(
         entries,
         rows,
         kind,
         t,
-        !items && !draft && (kind === "purchase" || kind === "expense" || kind === "project"),
+        !items &&
+            !draft &&
+            (kind === "purchase" ||
+                kind === "expense" ||
+                kind === "project" ||
+                kind === "category"),
     );
     if (kind === "reference") {
         return (
@@ -689,22 +719,27 @@ export function Workspace({
                         {kind && !rows.length && !(demoMode && kind === "category") && (
                             <EmptyPanel t={t} page={page} action={create} />
                         )}
-                        {demoMode &&
-                            kind === "category" &&
-                            categories.map((c) => (
-                                <section key={c} className="record">
-                                    <div>
-                                        <b>{translate(t, c)}</b>
-                                        <small>
-                                            {fields[c].map((f) => translate(t, f)).join(" · ")}
-                                        </small>
-                                    </div>
-                                    <strong>{parts.filter((p) => p.category === c).length}</strong>
-                                </section>
-                            ))}
                         {journal.controls}
                         {!items &&
                             journal.visible.map((e, index) => {
+                                if (demoMode && kind === "category" && e.id < 0) {
+                                    const c = categories[-e.id - 1];
+                                    return (
+                                        <section key={c} className="record">
+                                            <div>
+                                                <b>{translate(t, c)}</b>
+                                                <small>
+                                                    {fields[c]
+                                                        .map((f) => translate(t, f))
+                                                        .join(" · ")}
+                                                </small>
+                                            </div>
+                                            <strong>
+                                                {parts.filter((p) => p.category === c).length}
+                                            </strong>
+                                        </section>
+                                    );
+                                }
                                 const content = (
                                     <>
                                         <button value={e.id} className="record" onClick={open}>
@@ -724,6 +759,20 @@ export function Workspace({
                                                 </b>
                                                 <small>
                                                     {[
+                                                        e.inactive && kind === "category"
+                                                            ? t(
+                                                                  "Inactive",
+                                                                  "Неактивна",
+                                                                  "Неактивна",
+                                                              )
+                                                            : "",
+                                                        e.inactive && kind === "project"
+                                                            ? t(
+                                                                  "Inactive",
+                                                                  "Неактивен",
+                                                                  "Неактивний",
+                                                              )
+                                                            : "",
                                                         e.group,
                                                         e.number,
                                                         e.kind === "category" ? "" : e.date,

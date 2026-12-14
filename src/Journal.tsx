@@ -24,6 +24,7 @@ export function useJournal(
     t: Translate,
     active: boolean,
 ) {
+    const category = kind === "category";
     const purchase = kind === "purchase",
         listing = kind === "project";
     const [q, set] = React.useState(() => journalDefaults(kind));
@@ -33,11 +34,12 @@ export function useJournal(
     );
     const reset = React.useCallback(() => set(journalDefaults(kind)), [kind]);
     const change = React.useMemo(() => {
-        function field(key: "group" | "stage" | "project" | "sort") {
+        function field(key: "activity" | "group" | "stage" | "project" | "sort") {
             return (v: string | null) => set((old) => ({ ...old, [key]: v ?? "", page: 1 }));
         }
         return {
             group: field("group"),
+            activity: field("activity"),
             search: (event: React.ChangeEvent<HTMLInputElement>) => {
                 const search = event.currentTarget.value;
                 set((old) => ({ ...old, search, page: 1 }));
@@ -53,6 +55,14 @@ export function useJournal(
     const stage = t("Status", "Статус", "Статус");
     const project = t("Project", "Проект", "Проєкт");
     const positions = t("Items", "Позиции", "Позиції");
+    const activity = t("Activity", "Активность", "Активність");
+    const activities = React.useMemo(
+        () => [
+            { value: "active", label: t("Active", "Активные", "Активні") },
+            { value: "inactive", label: t("Inactive", "Неактивные", "Неактивні") },
+        ],
+        [t],
+    );
     const sorts = React.useMemo(
         () =>
             Object.entries({
@@ -64,12 +74,12 @@ export function useJournal(
                           status: stage,
                       }
                     : listing
-                      ? { name: t("Name", "Название", "Назва"), group, status: stage }
+                      ? { name: t("Name", "Название", "Назва"), group, status: stage, activity }
                       : { project, notes: t("Notes", "Заметки", "Нотатки") }),
                 date: t("Date", "Дата", "Дата"),
                 positions,
             }).map(([value, label]) => ({ value, label })),
-        [purchase, listing, t, group, stage, project, positions],
+        [purchase, listing, t, group, stage, project, positions, activity],
     );
     const stages = React.useMemo(
         () =>
@@ -102,68 +112,95 @@ export function useJournal(
 
     const controls = (
         <Stack>
-            {listing && (
-                <TextInput
-                    label={t("Search projects", "Поиск проектов", "Пошук проєктів")}
-                    placeholder={t("Name or notes", "Название или заметки", "Назва або нотатки")}
-                    value={q.search}
-                    onChange={change.search}
-                />
-            )}
-            <Group grow>
-                {purchase || listing ? (
-                    <>
-                        <Select
-                            searchable
-                            clearable
-                            label={group}
-                            data={groups}
-                            value={q.group || null}
-                            onChange={change.group}
-                        />
-                        <Select
-                            searchable
-                            clearable
-                            label={stage}
-                            data={stages}
-                            value={q.stage || null}
-                            onChange={change.stage}
-                        />
-                    </>
-                ) : (
+            {(listing || category) && (
+                <Group grow>
+                    <TextInput
+                        label={
+                            category
+                                ? t("Search categories", "Поиск категорий", "Пошук категорій")
+                                : t("Search projects", "Поиск проектов", "Пошук проєктів")
+                        }
+                        placeholder={
+                            category
+                                ? t("Name", "Название", "Назва")
+                                : t("Name or notes", "Название или заметки", "Назва або нотатки")
+                        }
+                        value={q.search}
+                        onChange={change.search}
+                    />
                     <Select
-                        searchable
+                        label={activity}
+                        placeholder={t("All", "Все", "Усі")}
                         clearable
-                        label={project}
-                        data={projectOptions}
-                        value={q.project || null}
-                        onChange={change.project}
-                    />
-                )}
-                <Group wrap="nowrap" align="end">
-                    <Select
-                        flex={1}
-                        label={t("Sort by", "Сортировать по", "Сортувати за")}
-                        allowDeselect={false}
-                        data={sorts}
-                        value={q.sort}
-                        onChange={change.sort}
-                    />
-                    <Tool
-                        icon={q.desc ? ArrowDown : ArrowUp}
-                        label={t("Reverse order", "Обратный порядок", "Зворотний порядок")}
-                        click={change.flip}
+                        data={activities}
+                        value={q.activity || null}
+                        onChange={change.activity}
                     />
                 </Group>
-            </Group>
+            )}
+            {!category && (
+                <Group grow>
+                    {purchase || listing ? (
+                        <>
+                            <Select
+                                searchable
+                                clearable
+                                label={group}
+                                data={groups}
+                                value={q.group || null}
+                                onChange={change.group}
+                            />
+                            <Select
+                                searchable
+                                clearable
+                                label={stage}
+                                data={stages}
+                                value={q.stage || null}
+                                onChange={change.stage}
+                            />
+                        </>
+                    ) : (
+                        <Select
+                            searchable
+                            clearable
+                            label={project}
+                            data={projectOptions}
+                            value={q.project || null}
+                            onChange={change.project}
+                        />
+                    )}
+                    <Group wrap="nowrap" align="end">
+                        <Select
+                            flex={1}
+                            label={t("Sort by", "Сортировать по", "Сортувати за")}
+                            allowDeselect={false}
+                            data={sorts}
+                            value={q.sort}
+                            onChange={change.sort}
+                        />
+                        <Tool
+                            icon={q.desc ? ArrowDown : ArrowUp}
+                            label={t("Reverse order", "Обратный порядок", "Зворотний порядок")}
+                            click={change.flip}
+                        />
+                    </Group>
+                </Group>
+            )}
             <Group justify="space-between">
                 <b>
-                    {purchase
-                        ? t("Orders", "Заказы", "Замовлення")
-                        : listing
-                          ? t("Projects", "Проекты", "Проєкти")
-                          : t("Expenses", "Расходы", "Витрати")}{" "}
-                    · {result.total} / {rows.length} · {positions} · {result.positions}
+                    {category
+                        ? t("Categories", "Категории", "Категорії")
+                        : purchase
+                          ? t("Orders", "Заказы", "Замовлення")
+                          : listing
+                            ? t("Projects", "Проекты", "Проєкти")
+                            : t("Expenses", "Расходы", "Витрати")}{" "}
+                    · {result.total} / {rows.length}{" "}
+                    {!category && (
+                        <>
+                            · {positions} · {result.positions}
+                        </>
+                    )}
                 </b>
                 <Button variant="default" onClick={reset}>
                     {t("Clear filters", "Сбросить фильтры", "Скинути фільтри")}

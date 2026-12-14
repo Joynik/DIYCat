@@ -110,12 +110,23 @@ purchase, enter the rate you actually paid.
 Below the original total, DIYCat shows the equivalent at the NBU rates for the displayed date.
 Viewing this comparison preserves the recorded rate.
 
+## Find categories and change activity (after 0.3.0)
+
+In **Categories**, enter part of a category name in **Search categories**. The results keep their
+full paths. Use **Activity** to show only active or inactive categories. Select **Clear filters** to
+see the full list.
+
+Open a category or project, change **Active category** or **Active project**, and save. New records
+start active. Changing activity leaves child categories, components and project expenses intact. If
+a record no longer matches your filter, clear the filter to see it again.
+
 ## Find projects (after 0.3.0)
 
 Open **Projects** and enter part of a name or note in **Search projects**. Search ignores case and
-leading or trailing spaces. Combine the search with **Group** and **Status**. The group list
-includes both reference entries and names used on existing projects.
+leading or trailing spaces. Combine the search with **Group**, **Status** and **Activity**. The
+group list includes both reference entries and names used on existing projects.
 
+Activity is independent of project status. You can still select inactive projects in **Expenses**.
 Projects appear in name order by default. Use **Sort by** and the arrow to change the order. Counts
 cover all matching pages. Opening a project and returning to the list keeps your filters. Use
 **Clear filters** to restore the full list and default order.

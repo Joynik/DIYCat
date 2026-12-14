@@ -27,6 +27,7 @@ export function emptyEntry(kind: Kind) {
     const today = new Date();
     return {
         kind,
+        inactive: false,
         id: -1,
         revision: 0,
         name: "",
@@ -171,9 +172,17 @@ export function journalDefaults(kind: Kind) {
     return {
         group: "",
         search: "",
+        activity: "",
         stage: "",
         project: "",
-        sort: kind === "project" ? "name" : kind === "purchase" ? "id" : "date",
+        sort:
+            kind === "category"
+                ? "tree"
+                : kind === "project"
+                  ? "name"
+                  : kind === "purchase"
+                    ? "id"
+                    : "date",
         desc: kind !== "project",
         page: 1,
     };
@@ -188,7 +197,8 @@ export function journalRows(
         (e) =>
             (!query ||
                 e.name.toLowerCase().includes(query) ||
-                e.notes.toLowerCase().includes(query)) &&
+                (e.kind !== "category" && e.notes.toLowerCase().includes(query))) &&
+            (!q.activity || e.inactive === (q.activity === "inactive")) &&
             (!q.group || e.group === q.group) &&
             (!q.stage || e.status === q.stage) &&
             (!q.project || String(e.project) === q.project),
@@ -197,6 +207,8 @@ export function journalRows(
         switch (q.sort) {
             case "project":
                 return projects.get(e.project ?? -1) ?? "";
+            case "activity":
+                return Number(!e.inactive);
             case "positions":
                 return e.lines.length;
             case "name":
@@ -216,15 +228,17 @@ export function journalRows(
         }
     };
     const collator = new Intl.Collator(undefined, { numeric: true });
-    filtered.sort((a, b) => {
-        const x = value(a),
-            y = value(b);
-        const order =
-            typeof x === "number" && typeof y === "number"
-                ? x - y
-                : collator.compare(String(x), String(y));
-        return (q.desc ? -order : order) || b.id - a.id;
-    });
+    if (q.sort !== "tree") {
+        filtered.sort((a, b) => {
+            const x = value(a),
+                y = value(b);
+            const order =
+                typeof x === "number" && typeof y === "number"
+                    ? x - y
+                    : collator.compare(String(x), String(y));
+            return (q.desc ? -order : order) || b.id - a.id;
+        });
+    }
     const counts = new Map<string, number>();
     let positions = 0;
     for (const e of filtered) {

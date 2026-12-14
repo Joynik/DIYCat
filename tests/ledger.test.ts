@@ -137,3 +137,32 @@ test("note drops use the target edge and leave source rows intact", () => {
     expect(moveNote(rows, 7, 0)).toBe(rows);
     expect(rows.map((e) => e.id)).toEqual([1, 2, 3]);
 });
+
+test("activity is independent of project stage and group", () => {
+    const active = { ...emptyEntry("project"), id: 1, name: "A", group: "Bench" };
+    const inactive = { ...active, id: 2, name: "B", inactive: true };
+    const q = journalDefaults("project");
+    const rows = [inactive, active];
+    expect(
+        journalRows(rows, new Map(), { ...q, group: "Bench", stage: "idea", activity: "inactive" })
+            .visible,
+    ).toEqual([inactive]);
+    expect(journalRows(rows, new Map(), { ...q, activity: "active" }).visible).toEqual([active]);
+    expect(journalRows(rows, new Map(), { ...q, sort: "activity", desc: true }).visible).toEqual([
+        active,
+        inactive,
+    ]);
+    expect(journalRows(rows, new Map(), q).total).toBe(2);
+});
+test("category filters preserve tree order and match names only", () => {
+    const first = { ...emptyEntry("category"), id: 1, name: "Lab", inactive: true };
+    const second = { ...first, id: 2, name: "LAB Tools" };
+    const other = { ...first, id: 3, name: "Test", notes: "Lab" };
+    const rows = [first, second, other, { ...second, id: 4, inactive: false }];
+    const result = journalRows(rows, new Map(), {
+        ...journalDefaults("category"),
+        search: " lab ",
+        activity: "inactive",
+    });
+    expect(result.visible).toEqual([first, second]);
+});
