@@ -18,6 +18,7 @@ import {
     ChevronLeft,
     ChevronRight,
     Copy,
+    FileSpreadsheet,
     Folder,
     House,
     LayoutGrid,
@@ -42,6 +43,7 @@ import { createRoot } from "react-dom/client";
 import { Backup, useSchedule } from "./Backup";
 import { blank, categories, demo, duplicatePart, fields, matches, type Part } from "./catalog";
 import { Editor } from "./Editor";
+import { Exchange } from "./Exchange";
 import { applyMovement, categoryLabel, categoryPaths, type Entry, localFields } from "./ledger";
 import { defaults, displayValue, fieldRule, inheritedRules } from "./specs";
 import {
@@ -116,6 +118,10 @@ function App({
         [],
     );
     const [parts, setParts] = useState(library?.parts ?? demo);
+    const refreshCatalog = React.useCallback((data: Library) => {
+        setEntries(data.entries);
+        setParts(data.parts);
+    }, []);
     const paths = React.useMemo(() => categoryPaths(entries), [entries]);
     const rules = React.useMemo(
         () => new Map(Array.from(paths, ([key, branch]) => [key, inheritedRules(branch)])),
@@ -205,7 +211,17 @@ function App({
     const stock = t("Stock", "Остаток", "Залишок");
     const category = t("Category", "Категория", "Категорія");
     const favorite = t("Favorites", "Избранное", "Обране");
-    const nav = [House, Microchip, Boxes, Folder, ShoppingCart, Receipt, Notebook, BookOpen];
+    const nav = [
+        House,
+        Microchip,
+        Boxes,
+        Folder,
+        ShoppingCart,
+        Receipt,
+        Notebook,
+        BookOpen,
+        FileSpreadsheet,
+    ];
     const labels = React.useMemo(
         () => [
             t("Overview", "Обзор", "Огляд"),
@@ -216,6 +232,7 @@ function App({
             t("Expenses", "Расходы", "Витрати"),
             t("Notes", "Заметки", "Нотатки"),
             t("Reference lists", "Справочники", "Довідники"),
+            t("CSV exchange", "Обмен CSV", "Обмін CSV"),
         ],
         [t, title],
     );
@@ -538,7 +555,17 @@ function App({
                         )}
                     </Stack>
                 </Modal>
-                {page !== 1 ? (
+                {page === 8 ? (
+                    <Exchange
+                        key={connected}
+                        uuid={connected}
+                        parts={parts}
+                        t={t}
+                        selected={item?.id}
+                        editing={markEditing}
+                        refresh={refreshCatalog}
+                    />
+                ) : page !== 1 ? (
                     <Workspace
                         demoMode={!connected}
                         t={t}

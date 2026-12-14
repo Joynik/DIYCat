@@ -4,6 +4,8 @@
 
 ### Added
 
+- Preview CSV imports and exports for categories, components and individual cards.
+- Reject stale previews and roll back the entire import on validation errors.
 - Manage nine ordered reference lists in the local library and format numbers and ranges.
 - Attach, reorder and remove project photos using the same gallery as component cards.
 - Configure eight specification types, units, defaults, required fields and numeric limits.

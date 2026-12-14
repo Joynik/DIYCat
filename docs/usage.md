@@ -177,3 +177,43 @@ change their order. Remove a photo with its remove button. Save the project to a
 
 Removing a photo detaches it from the project. The library retains the image file because other
 records or revisions can share it. Library backups include project photos and reference lists.
+
+## CSV exchange (after 0.2.0)
+
+Open a local library and select **CSV exchange** in the sidebar. Choose **Categories**,
+**Components** or **Single component**. For the last option, select a card.
+
+### Export
+
+1. Choose **Preview export**. Expand a row to check its values.
+2. Choose **Save CSV** and select a new filename ending in `.csv`. Existing files are protected.
+3. Keep the `slug` column when editing. It identifies a record across exports and imports.
+
+Exports contain UTF-8 text with a byte-order mark and comma separators. Spreadsheet applications can
+change identifiers, dates and leading zeros. Import columns as text when editing. DIYCat prefixes
+formula-like text with an apostrophe and reverses this escape on import.
+
+### Import
+
+1. Choose **Preview import** and select a UTF-8 CSV. Use at most 8 MiB, 5,000 records and 500,000
+   cells.
+2. Check the counts of new, updated and unchanged rows. Expand a row to review the fields.
+3. Choose **Cancel** to discard the preview or **Apply import** to save the entire batch. If the
+   library changes, preview the file again.
+
+A matching slug updates the existing record. An empty slug creates a record. A duplicate name or
+article can prevent creation. Export the target records first to obtain their identifiers. Stock,
+favorites and images stay local. Use a library backup to preserve them.
+
+- **Categories** requires `name`. Place parents before children. Use `parent_slug` to link them.
+  Legacy exports contain no field definitions. Configure these in the category editor before
+  importing components. New exports include `fields` and `rules` for creating categories. Edit
+  existing definitions in the app. Saved category names are permanent.
+- **Components** requires `name` and `category_slug`. Use `spec:Voltage` and `spec_unit:Voltage` for
+  a field named Voltage. Use JSON arrays or semicolon-separated choices for multiple selections.
+  Empty specification cells in bulk imports preserve existing values. Change categories in the
+  editor.
+- **Single component** requires one row with the matching slug and a name. This mode edits
+  descriptive fields, dimensions and specifications. A blank specification cell clears that value if
+  allowed. Omitted columns stay unchanged. Category, location, status, activity, interfaces, power,
+  compatibility and store link stay unchanged.

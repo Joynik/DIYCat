@@ -21,7 +21,7 @@ pub enum FieldKind {
 #[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Rule {
-    kind: FieldKind,
+    pub(crate) kind: FieldKind,
     options: Vec<String>,
     units: Vec<String>,
     initial: String,

@@ -1,5 +1,6 @@
 //! Local library shared by the desktop app and the future CLI.
 pub mod archive;
+pub mod exchange;
 mod ledger;
 pub mod specs;
 pub use ledger::{Entry, Kind, Line};
@@ -21,6 +22,8 @@ const FOLDERS: [&str; 4] = ["images", "attachments", "datasheets", "thumbnails"]
 pub struct Part {
     pub id: i64,
     pub revision: i64,
+    #[serde(default)]
+    pub slug: String,
     pub name: String,
     pub full: String,
     pub model: String,
@@ -192,11 +195,25 @@ impl Library {
         Ok(part)
     }
     pub fn save(&mut self, part: Part) -> Result<Part> {
-        let mut part = Self::validate(part)?;
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        specs::apply(&tx, &mut part)?;
+        let mut imports = photos::Imports::default();
+        let saved = Self::write_part(&tx, &self.root, part, &mut imports, true)?;
+        tx.commit()?;
+        imports.commit();
+        Ok(saved)
+    }
+    fn write_part(
+        tx: &Connection,
+        root: &std::path::Path,
+        part: Part,
+        imports: &mut crate::photos::Imports,
+        inline: bool,
+    ) -> Result<Part> {
+        let mut part = Self::validate(part)?;
+
+        specs::apply(tx, &mut part)?;
         if part.id == -1 && part.revision == 0 {
             part.id = tx.query_row("SELECT coalesce(max(id),0)+1 FROM components", [], |r| {
                 r.get(0)
@@ -210,7 +227,7 @@ impl Library {
         {
             return Err("This component has changed. Reload the library before saving.".into());
         }
-        let stock = ledger::balances(&tx)?
+        let stock = ledger::balances(tx)?
             .get(&part.id)
             .copied()
             .unwrap_or_default();
@@ -219,20 +236,20 @@ impl Library {
         }
         part.stock = 0;
         part.revision += 1;
-        let images = self.root.join("images");
-        let mut imports = photos::Imports::default();
-        photos::prepare(&images, &mut part.photos, &mut imports)?;
+        let images = root.join("images");
+
+        photos::prepare(&images, &mut part.photos, imports)?;
         let json = serde_json::to_string(&part)?;
         tx.execute("INSERT INTO components VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,name=excluded.name,category=excluded.category,document=excluded.document",params![part.id,part.revision,part.name,part.category,json])?;
         tx.execute(
             "INSERT INTO changes(component_id,revision,document) VALUES(?,?,?)",
             params![part.id, part.revision, json],
         )?;
-        for name in &mut part.photos {
-            *name = photos::read(&images, name)?;
+        if inline {
+            for name in &mut part.photos {
+                *name = photos::read(&images, name)?;
+            }
         }
-        tx.commit()?;
-        imports.commit();
         part.stock = stock;
         Ok(part)
     }

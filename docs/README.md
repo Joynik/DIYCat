@@ -1,6 +1,6 @@
 # DIYCat documentation
 
-- [User guide](usage.md) covers components, stock, projects and backups.
+- [User guide](usage.md) covers components, stock, projects, CSV exchange and backups.
 - [CLI and agents](cli.md) explains how to search, preview, save and undo edits.
 - [Implementation](implementation.md) describes the architecture, storage and stock calculations.
 - [Distribution](distribution.md) covers Homebrew installation, updates and automated releases for

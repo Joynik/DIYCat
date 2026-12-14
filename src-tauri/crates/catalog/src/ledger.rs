@@ -34,6 +34,10 @@ pub struct Line {
 pub struct Entry {
     pub id: i64,
     pub revision: i64,
+    #[serde(default)]
+    pub slug: String,
+    #[serde(default)]
+    pub inactive: bool,
     pub kind: Kind,
     pub name: String,
     #[serde(default)]
@@ -135,7 +139,22 @@ impl Library {
             .map(|json| Ok(serde_json::from_str(&json?)?))
             .collect()
     }
-    pub fn save_entry(&mut self, mut entry: Entry) -> Result<Entry> {
+    pub fn save_entry(&mut self, entry: Entry) -> Result<Entry> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut imports = super::photos::Imports::default();
+        let saved = Self::write_entry(&tx, &self.root, entry, &mut imports)?;
+        tx.commit()?;
+        imports.commit();
+        Ok(saved)
+    }
+    pub(super) fn write_entry(
+        tx: &Connection,
+        root: &std::path::Path,
+        mut entry: Entry,
+        imports: &mut crate::photos::Imports,
+    ) -> Result<Entry> {
         use Kind::*;
         entry.name = entry.name.trim().into();
         if entry.name.is_empty() {
@@ -157,9 +176,7 @@ impl Library {
         if matches!(entry.kind, Category | Note | Reference) && !entry.lines.is_empty() {
             return Err("Unexpected positions".into());
         }
-        let tx = self
-            .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+
         if entry.kind == Expense
             && !tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM entries WHERE id=? AND kind='project')",
@@ -185,7 +202,7 @@ impl Library {
             return Err("Record changed. Reopen the library.".into());
         }
         if entry.kind == Category {
-            let rows = categories(&tx)?;
+            let rows = categories(tx)?;
             if rows.values().any(|other| {
                 other.id != entry.id && other.name.to_lowercase() == entry.name.to_lowercase()
             }) {
@@ -234,19 +251,19 @@ impl Library {
                 return Err("Reference list changed. Reopen the library.".into());
             }
         }
-        let mut imports = super::photos::Imports::default();
+
         if entry.kind == Project {
-            super::photos::prepare(&self.root.join("images"), &mut entry.photos, &mut imports)?;
+            super::photos::prepare(&root.join("images"), &mut entry.photos, imports)?;
         } else if !entry.photos.is_empty() {
             return Err("Only projects accept images".into());
         }
         let previous = (entry.kind == Category)
-            .then(|| super::specs::schema(&tx))
+            .then(|| super::specs::schema(tx))
             .transpose()?;
         entry.revision += 1;
         tx.execute("INSERT INTO entries VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,document=excluded.document",params![entry.id,entry.revision,kind,serde_json::to_string(&entry)?])?;
         if let Some(previous) = previous {
-            super::specs::check_existing(&tx, &previous)?;
+            super::specs::check_existing(tx, &previous)?;
         }
         tx.execute("DELETE FROM positions WHERE entry_id=?", [entry.id])?;
         let mut seen = BTreeSet::new();
@@ -279,8 +296,7 @@ impl Library {
         )? {
             return Err("Insufficient stock".into());
         }
-        tx.commit()?;
-        imports.commit();
+
         Ok(entry)
     }
 }

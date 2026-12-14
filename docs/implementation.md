@@ -127,3 +127,16 @@ Project entries use an ordered `photos` array of WebP filenames. The first image
 component and project editors share a gallery. Both use the same content-addressed image store.
 Recovery checks project references before removing an interrupted import. Older project documents
 default to an empty gallery. Backups include the SQLite entries and the images directory.
+
+### CSV exchange
+
+The desktop reads a selected UTF-8 file into memory. The Rust core parses comma-delimited records,
+recognizes the two legacy product help rows and validates the batch inside an immediate SQLite
+transaction. Preview rolls the transaction back. Confirmation repeats validation and commits only
+when the SHA-256 digest of the scope, source, library UUID and record revisions matches the preview.
+New component revisions use the same history and validation paths as editor changes.
+
+Imported records retain their slug. Native records use a stable identifier derived from the library
+UUID and row ID. A duplicate component starts with an empty slug. Category activation is preserved
+as metadata for CSV exchange. The desktop exports parent categories first and writes new files via a
+temporary file in the selected directory without replacing existing files.

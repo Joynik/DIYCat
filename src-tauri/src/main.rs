@@ -62,6 +62,62 @@ async fn background<T: Send + 'static>(
 }
 
 #[tauri::command]
+async fn csv_exchange(
+    app: tauri::AppHandle,
+    uuid: String,
+    scope: diycat_core::exchange::Scope,
+    text: Option<String>,
+    token: Option<String>,
+) -> std::result::Result<Value, String> {
+    background("csv_exchange", move || {
+        let file = config(&app)?;
+        let _guard = backup::lock(&file)?;
+        let (root, mut library) = current(&file)?.ok_or("Library unavailable")?;
+        if library.uuid()? != uuid {
+            return Err("Library changed".into());
+        }
+        let Some(csv) = text else {
+            return Ok(serde_json::to_value(library.export_csv(scope)?)?);
+        };
+        let preview = library.import_csv(scope, &csv, token.as_deref())?;
+        if token.is_some() {
+            snapshot(&root, &library)
+        } else {
+            Ok(serde_json::to_value(preview)?)
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn save_csv(text: String) -> std::result::Result<bool, String> {
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .add_filter("CSV", &["csv"])
+        .set_file_name("diycat.csv")
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    background("save_csv", move || {
+        use std::io::Write;
+        let path = file.path();
+        if !path
+            .extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("csv"))
+        {
+            return Err("Choose a .csv filename".into());
+        }
+        let mut temp = tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing folder")?)?;
+        temp.write_all(text.as_bytes())?;
+        temp.as_file().sync_all()?;
+        temp.persist_noclobber(path)?;
+        Ok(true)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn load_photo(
     app: tauri::AppHandle,
     name: String,
@@ -170,6 +226,8 @@ fn main() {
             save_preferences,
             load_library,
             load_photo,
+            csv_exchange,
+            save_csv,
             choose_library,
             save_entry,
             save_component

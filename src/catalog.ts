@@ -7,6 +7,7 @@ export const bins = Array.from(
 export const blank = {
     id: -1,
     revision: 0,
+    slug: "",
     name: "",
     full: "",
     model: "",
@@ -38,6 +39,7 @@ export function duplicatePart(source: Part): Part {
         ...source,
         id: -1,
         revision: 0,
+        slug: "",
         stock: 0,
         photos: [],
         favorite: false,

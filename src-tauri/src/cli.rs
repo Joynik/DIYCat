@@ -110,7 +110,10 @@ fn write(
         if key == "revision" && id.is_some() {
             continue;
         }
-        if matches!(key.as_str(), "id" | "stock" | "revision" | "photos") || doc.get(key).is_none()
+        if matches!(
+            key.as_str(),
+            "id" | "stock" | "revision" | "photos" | "slug"
+        ) || doc.get(key).is_none()
         {
             return Err(format!("Unknown or protected field: {key}").into());
         }

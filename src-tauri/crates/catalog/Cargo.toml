@@ -13,3 +13,4 @@ base64 = "0.23.1"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 sha2 = "0.11.3"
 zip = { version = "9.9.0", default-features = false }
+csv = "1.4.0"
