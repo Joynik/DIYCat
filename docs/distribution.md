@@ -52,3 +52,15 @@ creation to trusted maintainers.
 If publication succeeds but the tap update fails, run **Update Homebrew tap** manually in GitHub
 Actions. Enter the published version without a leading `v`. The workflow skips older releases and
 creates a commit only when files change.
+
+## Start a missing tag build
+
+If a tag exists but GitHub Actions shows no run, check that the workflow is active and the tagged
+commit includes the manual trigger. After approval to publish, run the workflow against that tag.
+Replace the example version with the exact tag. A branch reference skips the build.
+
+```sh
+gh workflow run build-macos.yml --repo Joynik/DIYCat --ref 0.2.0
+```
+
+Keep the existing tag in place. If a run already exists, inspect that run before retrying.
