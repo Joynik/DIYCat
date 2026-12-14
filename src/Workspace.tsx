@@ -35,6 +35,7 @@ function status(value: string, t: Translate) {
     return key && key in states ? t(...states[key]) : "";
 }
 type Props = {
+    demoMode: boolean;
     t: Translate;
     parts: Part[];
     entries: Entry[];
@@ -402,7 +403,17 @@ function EntryForm({
     );
 }
 
-export function Workspace({ t, parts, entries, page, labels, save, navigate, editing }: Props) {
+export function Workspace({
+    demoMode,
+    t,
+    parts,
+    entries,
+    page,
+    labels,
+    save,
+    navigate,
+    editing,
+}: Props) {
     const [draft, setDraft] = React.useState<Entry | null>(null);
     const kind = sections[page];
     const begin = React.useCallback(
@@ -471,13 +482,15 @@ export function Workspace({ t, parts, entries, page, labels, save, navigate, edi
                                             {i === 0
                                                 ? parts.length
                                                 : entries.filter((e) => e.kind === sections[i + 1])
-                                                      .length + (i === 1 ? categories.length : 0)}
+                                                      .length +
+                                                  (i === 1 && demoMode ? categories.length : 0)}
                                         </strong>
                                     </button>
                                 ))}
                             </>
                         )}
-                        {kind === "category" &&
+                        {demoMode &&
+                            kind === "category" &&
                             categories.map((c) => (
                                 <section key={c} className="record">
                                     <div>
@@ -523,7 +536,7 @@ export function Workspace({ t, parts, entries, page, labels, save, navigate, edi
                                 </strong>
                             </button>
                         ))}
-                        {kind && kind !== "category" && !rows.length && (
+                        {kind && (!demoMode || kind !== "category") && !rows.length && (
                             <p>{t("No entries yet", "Записей пока нет", "Записів ще немає")}</p>
                         )}
                     </Stack>

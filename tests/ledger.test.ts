@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { blank } from "../src/catalog";
-import { applyMovement, emptyEntry, emptyLine, total } from "../src/ledger";
+import { applyMovement, emptyEntry, emptyLine, localFields, total } from "../src/ledger";
 test("an edited purchase replaces its previous effect", () => {
     const parts = [{ ...blank, id: 3 }];
     const purchase = {
@@ -36,4 +36,11 @@ test("revaluation preserves the original price", () => {
     };
     expect(total(purchase, { USD: 420000 })).toBe(63);
     expect(total(purchase)).toBe(60);
+});
+test("category definitions belong only to the active library", () => {
+    expect(localFields([], [])).toEqual({});
+    const entry = { ...emptyEntry("category"), name: "Local", fields: ["Voltage"] };
+    const card = { ...blank, category: "Local", values: { Temperature: "25" } };
+    expect(localFields([entry], [card])).toEqual({ Local: ["Voltage", "Temperature"] });
+    expect(localFields([], [])).toEqual({});
 });

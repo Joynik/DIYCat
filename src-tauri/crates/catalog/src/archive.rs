@@ -181,6 +181,7 @@ mod tests {
         let source = tempfile::tempdir()?;
         let target = tempfile::tempdir()?;
         let mut lib = Library::create(source.path())?;
+        lib.save_entry(serde_json::from_value(serde_json::json!({"id":-1,"revision":0,"kind":"category","name":"C","fields":["Voltage"]}))?)?;
         lib.save(crate::Part {
             id: -1,
             name: "A".into(),
@@ -192,6 +193,7 @@ mod tests {
         let zip = lib.archive(target.path())?;
         let copy = restore(&zip, target.path())?;
         assert_eq!(Library::open(&copy)?.parts()?[0].name, "A");
+        assert_eq!(Library::open(&copy)?.entries()?[0].fields, ["Voltage"]);
         assert_eq!(
             fs::read_to_string(copy.join("datasheets/test.pdf"))?,
             "test"

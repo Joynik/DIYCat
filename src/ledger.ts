@@ -80,3 +80,21 @@ export function total(entry: Entry, rates?: Record<string, number>) {
         ) / 100
     );
 }
+
+// Older local cards can predate editable categories. Preserve their field names in memory.
+export function localFields(entries: Entry[], parts: Part[]): Record<string, string[]> {
+    const schema = new Map<string, Set<string>>();
+    for (const row of entries) {
+        if (row.kind === "category") {
+            schema.set(row.name, new Set(row.fields));
+        }
+    }
+    for (const part of parts) {
+        const names = schema.get(part.category) ?? new Set<string>();
+        for (const key of Object.keys(part.values)) {
+            names.add(key);
+        }
+        schema.set(part.category, names);
+    }
+    return Object.fromEntries(Array.from(schema, ([name, keys]) => [name, Array.from(keys)]));
+}

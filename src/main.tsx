@@ -40,7 +40,7 @@ import { createRoot } from "react-dom/client";
 import { Backup, useSchedule } from "./Backup";
 import { blank, categories, demo, fields, matches, type Part } from "./catalog";
 import { Editor } from "./Editor";
-import { applyMovement, type Entry } from "./ledger";
+import { applyMovement, type Entry, localFields } from "./ledger";
 import {
     desktop,
     type Library,
@@ -112,25 +112,24 @@ function App({
         (event: React.MouseEvent<HTMLButtonElement>) => navigate(Number(event.currentTarget.value)),
         [],
     );
+    const [parts, setParts] = useState(library?.parts ?? demo);
     const definitions = React.useMemo(
-        () => ({
-            ...fields,
-            ...Object.fromEntries(
-                entries.filter((e) => e.kind === "category").map((e) => [e.name, e.fields]),
-            ),
-        }),
-        [entries],
+        () => ({ ...(!connected ? fields : {}), ...localFields(entries, connected ? parts : []) }),
+        [connected, entries, parts],
     );
     const names = React.useMemo(() => Object.keys(definitions), [definitions]);
     const choices = React.useMemo(
         () =>
             options.map((opts, i) =>
-                (i === 0 ? names : opts).map((value) => ({ value, label: translate(t, value) })),
+                (i === 0 ? names : opts).map((value) => ({
+                    value,
+                    label: i === 0 && connected ? value : translate(t, value),
+                })),
             ),
-        [t, names],
+        [t, names, connected],
     );
     const tr = (s: string) => translate(t, s);
-    const [parts, setParts] = useState(library?.parts ?? demo);
+
     const [id, select] = useState(0);
     const [q, search] = useState("");
     const [filters, filter] = useState(["", "", "", ""]);
@@ -324,7 +323,13 @@ function App({
         },
         [persist],
     );
-    const newPart = React.useCallback(() => edit(blank), []);
+    const newPart = React.useCallback(() => {
+        if (!names.length) {
+            navigate(2);
+            return;
+        }
+        edit(blank);
+    }, [names.length]);
     const changeQuery = React.useCallback(
         (e: React.ChangeEvent<HTMLInputElement>) => search(e.target.value),
         [],
@@ -508,6 +513,7 @@ function App({
                 </Modal>
                 {page !== 1 ? (
                     <Workspace
+                        demoMode={!connected}
                         t={t}
                         entries={entries}
                         parts={parts}
@@ -520,6 +526,7 @@ function App({
                 ) : draft ? (
                     <ScrollArea className="catalogScroll">
                         <Editor
+                            demoMode={!connected}
                             categories={names}
                             fields={definitions}
                             t={t}
@@ -537,7 +544,9 @@ function App({
                                         {title} <small>{list.length}</small>
                                     </h1>
                                     <Button leftSection={plusIcon} onClick={newPart}>
-                                        {t("Add component", "Добавить", "Додати")}
+                                        {names.length
+                                            ? t("Add component", "Добавить", "Додати")
+                                            : t("Categories", "Категории", "Категорії")}
                                     </Button>
                                 </Group>
                                 <div className="summary">
@@ -598,17 +607,23 @@ function App({
                                 </div>
                                 {!list.length ? (
                                     <Stack align="center" mt="xl">
-                                        {!parts.length
+                                        {!names.length
                                             ? t(
-                                                  "Add your first component",
-                                                  "Добавьте первый компонент",
-                                                  "Додайте перший компонент",
+                                                  "Create a category first",
+                                                  "Сначала создайте категорию",
+                                                  "Спочатку створіть категорію",
                                               )
-                                            : t(
-                                                  "No matches",
-                                                  "Ничего не найдено",
-                                                  "Нічого не знайдено",
-                                              )}
+                                            : !parts.length
+                                              ? t(
+                                                    "Add your first component",
+                                                    "Добавьте первый компонент",
+                                                    "Додайте перший компонент",
+                                                )
+                                              : t(
+                                                    "No matches",
+                                                    "Ничего не найдено",
+                                                    "Нічого не знайдено",
+                                                )}
                                         <Button
                                             hidden={!parts.length}
                                             variant="default"
@@ -650,7 +665,9 @@ function App({
                                                         <small>{p.maker}</small>
                                                     </div>
                                                 </div>
-                                                <span>{tr(p.category)}</span>
+                                                <span>
+                                                    {connected ? p.category : tr(p.category)}
+                                                </span>
                                                 <b>{p.stock}</b>
                                                 <span>{p.location}</span>
                                             </button>
@@ -706,7 +723,7 @@ function App({
                                                 .filter(([, v]) => v)
                                                 .map(([k, v]) => (
                                                     <div key={k}>
-                                                        <dt>{tr(k)}</dt>
+                                                        <dt>{connected ? k : tr(k)}</dt>
                                                         <dd>{v}</dd>
                                                     </div>
                                                 ))}

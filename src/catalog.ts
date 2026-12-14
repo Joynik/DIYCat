@@ -1,4 +1,4 @@
-import schema from "./categories.json";
+import schema from "./demo-categories.json";
 export const categories = Object.keys(schema);
 export const bins = Array.from(
     { length: 36 },

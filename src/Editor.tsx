@@ -27,6 +27,7 @@ function allowDrop(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault();
 }
 export function Editor({
+    demoMode,
     part,
     categories,
     fields,
@@ -34,6 +35,7 @@ export function Editor({
     save,
     cancel,
 }: {
+    demoMode: boolean;
     part: Part;
     categories: string[];
     fields: Record<string, string[]>;
@@ -208,7 +210,7 @@ export function Editor({
                                         searchable
                                         withAsterisk
                                         label={t("Category", "Категория", "Категорія")}
-                                        data={opts(categories)}
+                                        data={demoMode ? opts(categories) : categories}
                                         {...props("category")}
                                         allowDeselect={false}
                                         onChange={changeCategory}
@@ -248,7 +250,7 @@ export function Editor({
                         <Tabs.Panel value="specs">
                             <Stack mt="md">
                                 <h2>
-                                    {translate(t, p.category) ||
+                                    {(demoMode ? translate(t, p.category) : p.category) ||
                                         t(
                                             "Choose a category",
                                             "Выберите категорию",
@@ -260,15 +262,17 @@ export function Editor({
                                     label={t("Interfaces", "Интерфейсы", "Інтерфейси")}
                                     {...props("interfaces")}
                                 />
-                                {(fields[p.category] || []).map((k) => (
-                                    <TextInput
-                                        key={k}
-                                        label={translate(t, k)}
-                                        value={p.values[k] || ""}
-                                        name={k}
-                                        onChange={changeSpec}
-                                    />
-                                ))}
+                                {(Object.hasOwn(fields, p.category) ? fields[p.category] : []).map(
+                                    (k) => (
+                                        <TextInput
+                                            key={k}
+                                            label={demoMode ? translate(t, k) : k}
+                                            value={p.values[k] || ""}
+                                            name={k}
+                                            onChange={changeSpec}
+                                        />
+                                    ),
+                                )}
                                 <Textarea
                                     rows={3}
                                     label={t(

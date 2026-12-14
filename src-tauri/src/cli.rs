@@ -21,7 +21,7 @@ enum Command {
     },
     /// Get current component and revision
     Get { id: i64 },
-    /// List built-in and custom categories and their fields
+    /// List local categories and their fields
     Categories,
     /// Inspect previous versions
     History { id: i64 },
@@ -61,10 +61,24 @@ fn input(file: Option<PathBuf>) -> Result<Value> {
     Ok(serde_json::from_str(&data)?)
 }
 fn schema(lib: &Library) -> Result<Value> {
-    let mut fields: Value = serde_json::from_str(include_str!("../../src/categories.json"))?;
+    let mut fields = json!({});
     for entry in lib.entries()? {
         if entry.kind == Kind::Category {
             fields[entry.name] = json!(entry.fields);
+        }
+    }
+    for part in lib.cards()? {
+        let keys = fields
+            .as_object_mut()
+            .ok_or("Invalid schema")?
+            .entry(part.category)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .ok_or("Invalid fields")?;
+        for key in part.values.keys() {
+            if !keys.iter().any(|v| v == key) {
+                keys.push(json!(key));
+            }
         }
     }
     Ok(fields)
@@ -199,6 +213,12 @@ fn preview_conflict_duplicate_and_undo() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let mut lib = Library::create(tmp.path())?;
     let doc = json!({"name":"BME280","category":"Sensors"});
+    assert_eq!(schema(&lib)?, json!({}));
+    assert!(write(&mut lib, None, doc.clone(), true, None).is_err());
+    lib.save_entry(serde_json::from_value(
+        json!({"id":-1,"revision":0,"name":"Sensors","kind":"category","fields":["Local field"]}),
+    )?)?;
+    assert_eq!(schema(&lib)?, json!({"Sensors":["Local field"]}));
     write(&mut lib, None, doc.clone(), true, None)?;
     assert!(lib.cards()?.is_empty());
     write(&mut lib, None, doc.clone(), false, None)?;
