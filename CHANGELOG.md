@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-14
+
 ### Added
 
 - Configure project and component statuses and their defaults in each local library.
