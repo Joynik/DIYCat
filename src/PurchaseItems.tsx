@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import * as React from "react";
 
 import type { Part } from "./catalog";
-import { categoryLabel, categoryPaths, type Entry, lineKopecks } from "./ledger";
+import { categoryKey, categoryLabel, categoryPaths, type Entry, lineKopecks } from "./ledger";
 import { Pager } from "./Pager";
 import { filterItems, filters, purchaseItems } from "./purchases";
 import { Stage, stageName } from "./Stage";
@@ -58,12 +58,12 @@ export function PurchaseItems({
         t("Carrier", "Перевозчик", "Перевізник"),
         t("Status", "Статус", "Статус"),
     ];
+    const paths = React.useMemo(() => categoryPaths(entries), [entries]);
     const options = React.useMemo(() => {
-        const paths = categoryPaths(entries);
         return [
             unique(
                 items.flatMap(
-                    ({ part }) => paths.get(part.category)?.map((c) => c.name) ?? [part.category],
+                    ({ part }) => paths.get(part.category)?.map(categoryKey) ?? [part.category],
                 ),
             ).map((value) => ({ value, label: categoryLabel(paths.get(value)) ?? value })),
             unique(items.map((x) => x.order.group)),
@@ -73,7 +73,7 @@ export function PurchaseItems({
                 label: stageName(entries, "purchases", value, t),
             })),
         ];
-    }, [entries, items, t]);
+    }, [entries, items, t, paths]);
     const sorts = React.useMemo(
         () =>
             Object.entries({
@@ -156,7 +156,11 @@ export function PurchaseItems({
                         <span>
                             <b>{part.name}</b>
                             <small>
-                                {[part.category, order.group, line.seller]
+                                {[
+                                    categoryLabel(paths.get(part.category)) ?? part.category,
+                                    order.group,
+                                    line.seller,
+                                ]
                                     .filter(Boolean)
                                     .join(" · ")}
                             </small>

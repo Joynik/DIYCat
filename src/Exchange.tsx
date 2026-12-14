@@ -13,6 +13,7 @@ import * as React from "react";
 
 import type { Part } from "./catalog";
 import { errorMessage } from "./errors";
+import { categoryLabel, type Entry } from "./ledger";
 import type { Library } from "./storage";
 import type { Translate } from "./ui";
 
@@ -25,6 +26,7 @@ const pageSize = 20;
 export function Exchange({
     uuid,
     parts,
+    paths,
     t,
     refresh,
     editing,
@@ -33,6 +35,7 @@ export function Exchange({
 }: {
     uuid: string;
     parts: Part[];
+    paths: Map<string, Entry[]>;
     t: Translate;
     refresh: (data: Library) => void;
     editing: (active: boolean) => void;
@@ -58,10 +61,15 @@ export function Exchange({
     const options = React.useMemo(
         () =>
             parts.map((p) => ({
-                label: p.name + " · " + p.category + " #" + p.id,
+                label:
+                    p.name +
+                    " · " +
+                    (categoryLabel(paths.get(p.category)) ?? p.category) +
+                    " #" +
+                    p.id,
                 value: String(p.id),
             })),
-        [parts],
+        [parts, paths],
     );
     const scope = React.useMemo(() => (mode === "card" ? { card: Number(id) } : mode), [mode, id]);
     const reset = React.useCallback(() => {

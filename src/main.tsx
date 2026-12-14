@@ -57,12 +57,14 @@ import { errorMessage } from "./errors";
 import { Exchange } from "./Exchange";
 import {
     applyMovement,
+    categoryKey,
     categoryLabel,
     type CategoryMove,
     categoryPaths,
     type Entry,
     localFields,
     preferred,
+    siblingConflict,
     statusOptions,
 } from "./ledger";
 import { Pager } from "./Pager";
@@ -453,6 +455,11 @@ function App({
             if (busy) {
                 return;
             }
+            const moving = entries.find((row) => row.id === move.source);
+            if (moving && siblingConflict(entries, { ...moving, parent: move.parent })) {
+                fail("categoryName");
+                return;
+            }
             if (!connected) {
                 setEntries((old) =>
                     old.map((row) => {
@@ -482,7 +489,7 @@ function App({
                 setBusy(false);
             }
         },
-        [busy, connected, path, refreshCatalog],
+        [busy, connected, path, refreshCatalog, entries],
     );
     const saveNotes = React.useCallback(
         async (notes: Entry[]) => {
@@ -546,12 +553,7 @@ function App({
     const saveEntry = React.useCallback(
         async (entry: Entry) => {
             const prior = entries.find((e) => e.id === entry.id);
-            if (
-                entry.kind === "category" &&
-                Object.keys(definitions).some(
-                    (k) => k.toLowerCase() === entry.name.trim().toLowerCase() && k !== prior?.name,
-                )
-            ) {
+            if (entry.kind === "category" && siblingConflict(entries, entry)) {
                 fail("categoryName");
                 return false;
             }
@@ -570,6 +572,14 @@ function App({
                           id: prior?.id ?? entries.reduce((n, row) => Math.max(n, row.id + 1), 1),
                           revision: entry.revision + 1,
                       };
+                if (!connected && saved.kind === "category" && prior?.name !== saved.name) {
+                    delete saved.categoryKey;
+                    const used = new Set(Object.keys(definitions).map((k) => k.toLowerCase()));
+                    if (used.has(saved.name.toLowerCase())) {
+                        saved.categoryKey = saved.name + " [#" + saved.id + "]";
+                        while (used.has(saved.categoryKey.toLowerCase())) saved.categoryKey += "#";
+                    }
+                }
                 setEntries((old) =>
                     prior ? old.map((row) => (row.id === saved.id ? saved : row)) : [saved, ...old],
                 );
@@ -595,7 +605,9 @@ function App({
                                 return {
                                     ...part,
                                     category:
-                                        part.category === prior.name ? saved.name : part.category,
+                                        part.category === categoryKey(prior)
+                                            ? categoryKey(saved)
+                                            : part.category,
                                     values: rename(part.values),
                                     units: rename(part.units),
                                     signBefore: rename(part.signBefore),
@@ -612,14 +624,18 @@ function App({
                 } else if (prior?.kind === "category" && prior.name !== saved.name) {
                     setParts(
                         adjusted.map((row) =>
-                            row.category === prior.name
-                                ? { ...row, category: saved.name, revision: row.revision + 1 }
+                            row.category === categoryKey(prior)
+                                ? {
+                                      ...row,
+                                      category: categoryKey(saved),
+                                      revision: row.revision + 1,
+                                  }
                                 : row,
                         ),
                     );
                     filter((old) =>
                         old.map((value, i) =>
-                            i === 0 && value === prior.name ? saved.name : value,
+                            i === 0 && value === categoryKey(prior) ? categoryKey(saved) : value,
                         ),
                     );
                 } else {
@@ -866,6 +882,7 @@ function App({
                     />
                 ) : page === 8 ? (
                     <Exchange
+                        paths={paths}
                         key={connected}
                         uuid={connected}
                         parts={parts}
@@ -1081,7 +1098,10 @@ function App({
                                                         </div>
                                                     </div>
                                                     <span>
-                                                        {connected ? p.category : tr(p.category)}
+                                                        {categoryLabel(paths.get(p.category)) ??
+                                                            (connected
+                                                                ? p.category
+                                                                : tr(p.category))}
                                                     </span>
                                                     <b>{p.stock}</b>
                                                     <span>{p.location}</span>

@@ -24,6 +24,7 @@ import { Details, OrderLinks } from "./Details";
 import { Gallery } from "./Gallery";
 import { useJournal } from "./Journal";
 import {
+    categoryKey,
     categoryLabel,
     type CategoryMove,
     categoryPaths,
@@ -321,6 +322,13 @@ function EntryForm({
         validate: {
             name: (v) => (purchase || v.trim() ? null : required),
             fields: (names, data) => {
+                if (new Set(names.map((n) => n.trim().toLowerCase())).size !== names.length) {
+                    return t(
+                        "Use distinct field names in this category.",
+                        "Названия характеристик в этой категории должны отличаться.",
+                        "Назви характеристик у цій категорії мають відрізнятися.",
+                    );
+                }
                 for (const key of names) {
                     const rule = fieldRule(data.rules, key);
                     const error = issue(rule, rule.initial, t, true);
@@ -418,7 +426,7 @@ function EntryForm({
     );
     const parent = entries.find((row) => row.id === v.parent);
     const inherited = parent
-        ? Array.from(new Set(paths.get(parent.name)?.flatMap((row) => row.fields)))
+        ? Array.from(new Set(paths.get(categoryKey(parent))?.flatMap((row) => row.fields)))
         : [];
     const setParent = React.useCallback(
         (id: string | null) => setFieldValue("parent", id ? Number(id) : null),
@@ -1115,7 +1123,7 @@ export function Workspace({
                                                 )}
                                                 <b>
                                                     {kind === "category"
-                                                        ? categoryLabel(paths.get(e.name))
+                                                        ? categoryLabel(paths.get(categoryKey(e)))
                                                         : e.name}
                                                 </b>
                                                 {e.status && (

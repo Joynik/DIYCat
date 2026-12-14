@@ -252,3 +252,18 @@ test("actual UAH unit cost is independent from the current quote", () => {
     expect(total(order, { USD: 420000 })).toBe(840);
     expect(total(order, {})).toBe(820);
 });
+
+test("equal category labels never merge branches or filters", () => {
+    const root = { ...emptyEntry("category"), id: 1, name: "Root", fields: ["A"] };
+    const other = { ...root, id: 2, name: "Other", fields: ["B"] };
+    const first = { ...root, id: 3, name: "Same", parent: 1, fields: ["Size"] };
+    const second = { ...first, id: 4, parent: 2, categoryKey: "Same [#4]" };
+    const entries = [root, other, first, second];
+    const path = categoryPaths(entries).get(second.categoryKey);
+    expect(categoryLabel(path)).toBe("Other › Same");
+    expect(localFields(entries, [])[second.categoryKey]).toEqual(["B", "Size"]);
+    expect(localFields(entries, []).Same).toEqual(["A", "Size"]);
+    const part = { ...blank, category: second.categoryKey };
+    expect(matches(part, "", ["Same"], false, path)).toBe(false);
+    expect(matches(part, "", ["Other"], false, path)).toBe(true);
+});

@@ -269,7 +269,10 @@ export function Editor({
                         <Tabs.Panel value="specs">
                             <Stack mt="md">
                                 <h2>
-                                    {(demoMode ? translate(t, p.category) : p.category) ||
+                                    {(demoMode
+                                        ? translate(t, p.category)
+                                        : (categories.find((c) => c.value === p.category)?.label ??
+                                          p.category)) ||
                                         t(
                                             "Choose a category",
                                             "Выберите категорию",

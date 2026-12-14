@@ -17,7 +17,9 @@ Request → Duplicate search → Preview → Save → Verify
 ## Preview a new component
 
 Set `app` to the executable in your installed copy of DIYCat. Catalog commands return JSON. The
-example assumes you have a category named `Sensors`. Use an exact name from `categories`.
+example assumes you have a category named `Sensors`. Use the exact key from `categories`. After
+0.4.0 a key may include a suffix such as `Sensors [#17]` to distinguish branches. Keep the suffix.
+Refresh the keys after renaming a category.
 
 ```sh
 app=/Applications/DIYCat.app/Contents/MacOS/diycat

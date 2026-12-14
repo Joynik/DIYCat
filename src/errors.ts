@@ -122,9 +122,9 @@ const labels: Record<string, [string, string, string]> = {
         "Категорію не можна перемістити всередину її гілки.",
     ],
     categoryName: [
-        "This category name is already in use.",
-        "Категория с таким именем уже есть.",
-        "Категорія з такою назвою вже існує.",
+        "A category with this name already exists under this parent.",
+        "В этой папке уже есть категория с таким названием.",
+        "У цій папці вже є категорія з такою назвою.",
     ],
     name: ["Enter a name.", "Введите название.", "Введіть назву."],
     part: [

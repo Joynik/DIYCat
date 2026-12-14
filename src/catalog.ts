@@ -89,14 +89,14 @@ export function matches(
     q: string,
     filters: string[],
     favorites: boolean,
-    path?: { name: string }[],
+    path?: { name: string; categoryKey?: string }[],
 ) {
     const [category, status, activity, stock] = filters;
     return (
         (!favorites || p.favorite) &&
         (!category ||
             category === p.category ||
-            path?.some((row) => row.name === category) === true) &&
+            path?.some((row) => (row.categoryKey ?? row.name) === category) === true) &&
         (!status || status === p.status) &&
         (!activity || p.active === (activity === "Active")) &&
         (!stock ||

@@ -210,7 +210,10 @@ impl Library {
             if let Scope::Card(id) = scope {
                 parts.retain(|p| p.id == id)
             }
-            let cats: BTreeMap<_, _> = categories.values().map(|e| (&e.name, slug(e))).collect();
+            let cats: BTreeMap<_, _> = categories
+                .values()
+                .map(|e| (e.category_key(), slug(e)))
+                .collect();
             let schema = specs::schema(&tx)?;
             let mut names = BTreeSet::new();
             for p in &parts {
@@ -594,10 +597,9 @@ impl Library {
                     let category = if single {
                         &old.unwrap().category
                     } else {
-                        &cats
-                            .get(get(&r, "category_slug"))
+                        cats.get(get(&r, "category_slug"))
                             .ok_or("Unknown category slug")?
-                            .name
+                            .category_key()
                     };
                     let mut p = part_from_row(
                         &r,
@@ -708,6 +710,37 @@ mod tests {
             )
             .is_err()
         );
+        Ok(())
+    }
+    #[test]
+    fn csv_keeps_identical_leaf_names_in_separate_branches() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut lib = Library::create(root.path())?;
+        apply(
+            &mut lib,
+            Scope::Categories,
+            "name,slug,parent_slug\nA,a,\nB,b,\nSame,left,a\nSame,right,b\n",
+        )?;
+        apply(
+            &mut lib,
+            Scope::Products,
+            "name,slug,category_slug\nOne,one,left\nTwo,two,right\n",
+        )?;
+        let target = tempfile::tempdir()?;
+        let mut other = Library::create(target.path())?;
+        for scope in [Scope::Categories, Scope::Products] {
+            apply(&mut other, scope, &lib.export_csv(scope)?.csv.unwrap())?;
+        }
+        let rows = other.entries()?;
+        let cards = other.cards()?;
+        assert_eq!(cards.len(), 2);
+        for card in cards {
+            let row = rows
+                .iter()
+                .find(|e| e.category_key() == &card.category)
+                .unwrap();
+            assert_eq!(row.slug, if card.name == "One" { "left" } else { "right" });
+        }
         Ok(())
     }
     #[test]

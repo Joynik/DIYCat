@@ -13,6 +13,12 @@ each specification name. After 0.3.0 you can rename a category in its editor. Li
 the new name. DIYCat stores categories and fields in the local database and includes them in
 backups. It never uploads your catalog to GitHub.
 
+After 0.4.0, categories in different folders can share a name. Use the full path in the category
+picker to distinguish them. Each folder, including the root, requires distinct category names. Each
+category requires distinct local specification names. Both checks ignore case. You can reuse
+specification names in another category. An inherited field with the same name keeps its original
+rule and one value on the card.
+
 Choose **Explore demo** to try nine sample components. Demo edits disappear when you quit or connect
 a library.
 
@@ -117,6 +123,11 @@ Recording the two sensors as an expense leaves three.
 5. In **Expenses**, choose the project and record the parts you actually used. After 0.3.0,
    selecting a project fills an empty expense with a copy of its component list. Review quantities
    before saving. Later project edits do not change the saved expense.
+
+To correct a posted expense, open it in **Expenses**. Edit the project, lines, quantities or notes
+and click **Save**. Selecting a different project keeps the posted lines for review. DIYCat replaces
+the previous stock movement. If the result would be negative, the previous expense and stock remain
+unchanged.
 
 ```text
 Order → Receipt → Stock on hand → Project expense

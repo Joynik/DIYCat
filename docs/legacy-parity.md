@@ -247,21 +247,18 @@ Beads item `DIYCat-uvb.17` groups these four decisions. The recommendations belo
 
 ### D1 · Identity collisions
 
-Django links categories and definitions by ID. Different branches may share a category name.
-Ancestor and descendant fields can also share a name. DIYCat requires unique category names and the
-highest ancestor wins. CSV and CLI may reject duplicate component names or articles.
-
-Detect collisions before import. Keep separate source IDs and paths. Never merge records or silently
-pick one value. Decide between stable ID-based links and a reviewed mapping.
+After 0.4.0 DIYCat allows matching names under different parents. Root categories share one
+namespace. Local field names must be distinct within each category. Comparisons ignore case.
+Repeated inherited field names keep the highest ancestor's rule. Test separate paths, moves, renames
+and CSV round trips. The policy for duplicate component articles remains open.
 
 ### D2 · Historical stock
 
-Django permitted configurable receipt flags on every purchase status. DIYCat always posts
-`received`. Django froze the project and components after posting an expense. Desktop editing can
-change them and recalculate balances.
+Posted expenses remain editable, including the project and component lines. Saving replaces the
+previous stock movement. Verify that insufficient stock rolls back the entire edit.
 
-Compare stock under both policies. Keep the current safeguards until a decision. A conservative
-option is to correct posted lines through reversal and reposting.
+The purchase status decision remains open. DIYCat still posts `received` and configured receipt
+stages. Django permitted configurable receipt flags on every purchase status.
 
 ### D3 · Replacement versus partial updates
 

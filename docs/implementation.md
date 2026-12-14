@@ -95,6 +95,12 @@ the top level. The core validates the parent chain inside a SQLite transaction. 
 combine fields from root to leaf, keeping the first occurrence of each name. Backups preserve these
 relationships in the database.
 
+After 0.4.0 the core checks category names per parent on save and move. It checks local field names
+per category. Both checks ignore case. The first category keeps its original text key. On a
+collision the core assigns a separate `categoryKey` using the entry ID and checks for existing keys
+and cards. Moving a branch preserves its keys. Renaming a category updates linked cards and their
+revisions in the same transaction. CSV uses slugs to resolve local keys.
+
 ### Interrupted photo imports
 
 For a new WebP image, the core creates a temporary file in the library root and a hard link in

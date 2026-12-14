@@ -4,6 +4,7 @@
 
 ### Added
 
+- Reuse category names in different folders and select the correct branch by its full path.
 - Open CSV exchange from a card and export legacy labels and value hints for spreadsheets.
 - Record creation and update times and show the last update in project details.
 - Edit project components and photos from details and save several notes together.
@@ -11,6 +12,7 @@
 
 ### Fixed
 
+- Reject specification names that differ only in case within one category.
 - Show native validation, storage and CSV errors in the selected language.
 - Split Mantine into a separate bundle to keep the desktop entry point small.
 - Translate slug and email labels in Russian and Ukrainian.

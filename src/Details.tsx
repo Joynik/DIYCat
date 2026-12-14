@@ -4,7 +4,7 @@ import { Check, Clipboard, ExternalLink, Eye } from "lucide-react";
 import * as React from "react";
 
 import type { Part } from "./catalog";
-import { categoryPaths, type Entry, type Line, preferred } from "./ledger";
+import { categoryLabel, categoryPaths, type Entry, type Line, preferred } from "./ledger";
 import { inheritedRules, previewFields } from "./specs";
 import { desktop } from "./storage";
 import { Picture, Tool, type Translate } from "./ui";
@@ -141,15 +141,19 @@ export function Details({
     const startEditing = React.useCallback(() => setEditing(true), []);
     const finishEditing = React.useCallback(() => setEditing(false), []);
     const name = part?.name ?? project?.name ?? "";
+    const path = React.useMemo(
+        () => (opened && part ? categoryPaths(entries).get(part.category) : undefined),
+        [entries, opened, part],
+    );
     const values = React.useMemo(() => {
         if (!part || !opened) {
             return [];
         }
-        const rules = inheritedRules(categoryPaths(entries).get(part.category));
+        const rules = inheritedRules(path);
         return Object.entries(
             previewFields(rules, part, t, preferred(entries, "separators")),
         ).filter(([, v]) => v);
-    }, [entries, opened, part, t]);
+    }, [entries, opened, part, t, path]);
     const label = t("View details", "Подробнее", "Докладніше") + " · " + name;
     return (
         <>
@@ -221,7 +225,12 @@ export function Details({
                                             .join(" · ")}
                                     </b>
                                     <small>
-                                        {[part.category, part.location, part.status, part.slug]
+                                        {[
+                                            categoryLabel(path) ?? part.category,
+                                            part.location,
+                                            part.status,
+                                            part.slug,
+                                        ]
                                             .filter(Boolean)
                                             .join(" · ")}
                                     </small>

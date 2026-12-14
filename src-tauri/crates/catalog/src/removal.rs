@@ -113,7 +113,7 @@ impl Library {
                 }
                 if matches!(kind,Target::Category) && tx.query_row(
                     "SELECT EXISTS(SELECT 1 FROM entries WHERE kind='category' AND json_extract(document,'$.parent')=?1)
-                    OR EXISTS(SELECT 1 FROM components WHERE category=(SELECT json_extract(document,'$.name') FROM entries WHERE id=?1))",
+                    OR EXISTS(SELECT 1 FROM components WHERE category=(SELECT coalesce(json_extract(document,'$.categoryKey'),json_extract(document,'$.name')) FROM entries WHERE id=?1))",
                     [id],|r|r.get::<_,bool>(0))?{
                     return Err("Move subcategories and components first.".into());
                 }

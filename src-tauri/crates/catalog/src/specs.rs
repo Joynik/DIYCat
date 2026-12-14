@@ -191,7 +191,14 @@ impl Rule {
 }
 
 pub fn validate_entry(entry: &Entry) -> Result<()> {
-    if !distinct(&entry.fields) || entry.fields.iter().any(|name| name.chars().count() > 120) {
+    let mut seen = BTreeSet::new();
+    if entry
+        .fields
+        .iter()
+        .any(|field| !seen.insert(field.to_lowercase()))
+        || !distinct(&entry.fields)
+        || entry.fields.iter().any(|name| name.chars().count() > 120)
+    {
         return Err("Use unique field names up to 120 characters".into());
     }
     for (name, rule) in &entry.rules {
@@ -215,7 +222,7 @@ pub fn schema(db: &Connection) -> Result<BTreeMap<String, Rules>> {
                     .or_insert_with(|| ancestor.rules.get(name).cloned().unwrap_or_default());
             }
         }
-        schema.insert(row.name.clone(), rules);
+        schema.insert(row.category_key().clone(), rules);
     }
     Ok(schema)
 }
@@ -257,7 +264,7 @@ pub(super) fn rename_fields(
         }
         let mut query = db.prepare("SELECT document FROM components WHERE category=?")?;
         let documents = query
-            .query_map([&category.name], |r| r.get::<_, String>(0))?
+            .query_map([category.category_key()], |r| r.get::<_, String>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for json in documents {
             let mut card: Part = serde_json::from_str(&json)?;

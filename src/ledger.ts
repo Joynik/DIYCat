@@ -56,7 +56,19 @@ export function emptyEntry(kind: Kind) {
         lines: [] as Line[],
     };
 }
-export type Entry = ReturnType<typeof emptyEntry>;
+export type Entry = ReturnType<typeof emptyEntry> & { categoryKey?: string };
+export function categoryKey(row: { name: string; categoryKey?: string }) {
+    return row.categoryKey ?? row.name;
+}
+export function siblingConflict(entries: Entry[], row: Entry) {
+    return entries.some(
+        (other) =>
+            other.kind === "category" &&
+            other.id !== row.id &&
+            (other.parent ?? null) === (row.parent ?? null) &&
+            other.name.toLowerCase() === row.name.trim().toLowerCase(),
+    );
+}
 export function receiptStages(entries: Entry[]) {
     return entries.find((e) => e.kind === "reference" && e.name === "purchases")?.receipts ?? [];
 }
@@ -129,7 +141,7 @@ export function categoryPaths(entries: Entry[]) {
             current = current.parent ? byId.get(current.parent) : undefined;
         }
         path.reverse();
-        paths.set(row.name, path);
+        paths.set(categoryKey(row), path);
     }
     const branches = Array.from(paths.entries());
     branches.sort(([, a], [, b]) => {

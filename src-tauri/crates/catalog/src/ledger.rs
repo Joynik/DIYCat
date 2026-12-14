@@ -49,6 +49,8 @@ pub struct Entry {
     pub note_order: i64,
     #[serde(default)]
     pub category_order: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category_key: Option<String>,
     pub kind: Kind,
     pub name: String,
     #[serde(default)]
@@ -108,6 +110,23 @@ pub(super) fn balances(db: &Connection) -> Result<BTreeMap<i64, i64>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
+impl Entry {
+    // Older cards and CLI clients use the category name as their lookup key.
+    pub fn category_key(&self) -> &String {
+        self.category_key.as_ref().unwrap_or(&self.name)
+    }
+}
+
+fn check_siblings(rows: &BTreeMap<i64, Entry>, entry: &Entry) -> Result<()> {
+    let name = entry.name.to_lowercase();
+    if rows.values().any(|other| {
+        other.id != entry.id && other.parent == entry.parent && other.name.to_lowercase() == name
+    }) {
+        return Err("Category already exists".into());
+    }
+    Ok(())
+}
+
 pub(super) fn categories(db: &Connection) -> Result<BTreeMap<i64, Entry>> {
     let mut q = db.prepare("SELECT document FROM entries WHERE kind='category'")?;
     let mut rows = BTreeMap::new();
@@ -152,7 +171,7 @@ impl Library {
     pub fn category_fields(&self) -> Result<BTreeMap<String, Vec<String>>> {
         let rows = categories(&self.db)?;
         rows.values()
-            .map(|row| Ok((row.name.clone(), inherited(&rows, row)?)))
+            .map(|row| Ok((row.category_key().clone(), inherited(&rows, row)?)))
             .collect()
     }
     pub fn default_component_status(&self) -> Result<String> {
@@ -192,6 +211,7 @@ impl Library {
         let moved = rows.get_mut(&source).ok_or(stale)?;
         let reparent = moved.parent != parent;
         moved.parent = parent;
+        check_siblings(&rows, &rows[&source])?;
         lineage(&rows, &rows[&source])?;
         let expected = rows
             .values()
@@ -342,28 +362,54 @@ impl Library {
                 .get(&entry.id)
                 .filter(|old| old.parent == entry.parent)
                 .map_or(0, |old| old.category_order);
-            if rows.values().any(|other| {
-                other.id != entry.id && other.name.to_lowercase() == entry.name.to_lowercase()
-            }) {
-                return Err("Category already exists".into());
-            }
+            check_siblings(&rows, &entry)?;
+            // Derive the key on the server. Never let a supplied key relink another branch.
+            entry.category_key =
+                if let Some(old) = rows.get(&entry.id).filter(|old| old.name == entry.name) {
+                    old.category_key.clone()
+                } else {
+                    let occupied = |key: &str| {
+                        rows.values().any(|other| {
+                            other.id != entry.id
+                                && other.category_key().to_lowercase() == key.to_lowercase()
+                        })
+                    };
+                    if occupied(&entry.name) {
+                        let mut key = format!("{} [#{}]", entry.name, entry.id);
+                        while occupied(&key)
+                            || tx.query_row(
+                                "SELECT EXISTS(SELECT 1 FROM components WHERE category=?)",
+                                [&key],
+                                |r| r.get::<_, bool>(0),
+                            )?
+                        {
+                            key.push('#');
+                        }
+                        Some(key)
+                    } else {
+                        None
+                    }
+                };
             super::specs::validate_entry(&entry)?;
             lineage(&rows, &entry)?;
             if !entry.field_renames.is_empty() {
                 super::specs::rename_fields(tx, &rows, &entry)?;
                 entry.field_renames.clear();
             }
-            if let Some(old) = rows.get(&entry.id).filter(|old| old.name != entry.name) {
+            if let Some(old) = rows
+                .get(&entry.id)
+                .filter(|old| old.category_key() != entry.category_key())
+            {
                 if tx.query_row(
                     "SELECT EXISTS(SELECT 1 FROM components WHERE category=?)",
-                    [&entry.name],
+                    [entry.category_key()],
                     |r| r.get::<_, bool>(0),
                 )? {
                     return Err("Another category already uses this name.".into());
                 }
                 tx.execute("UPDATE components SET category=?1, revision=revision+1,
-                    document=json_set(document,'$.updatedAt',unixepoch(),'$.category',?1,'$.revision',revision+1) WHERE category=?2",params![entry.name,old.name])?;
-                tx.execute("INSERT INTO changes(component_id,revision,document) SELECT id,revision,document FROM components WHERE category=?",[&entry.name])?;
+                    document=json_set(document,'$.updatedAt',unixepoch(),'$.category',?1,'$.revision',revision+1) WHERE category=?2",params![entry.category_key(),old.category_key()])?;
+                tx.execute("INSERT INTO changes(component_id,revision,document) SELECT id,revision,document FROM components WHERE category=?",[entry.category_key()])?;
             }
         }
         if entry.kind == Reference {
@@ -594,6 +640,60 @@ mod tests {
         assert_eq!(lib.cards()?[0].category, "New");
         assert_eq!(lib.cards()?[0].revision, 2);
         assert!(lib.save(card).is_err());
+        Ok(())
+    }
+    #[test]
+    fn matching_names_keep_branches_independent() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut lib = Library::create(dir.path())?;
+        let category = |name: &str, parent: Option<i64>| -> Result<Entry> {
+            Ok(serde_json::from_value(
+                serde_json::json!({"id":-1,"revision":0,"kind":"category","name":name,"parent":parent,"fields":["Size"]}),
+            )?)
+        };
+        let a = lib.save_entry(category("A", None)?)?;
+        let b = lib.save_entry(category("B", None)?)?;
+        assert!(lib.save_entry(category("a", None)?).is_err());
+        let left = lib.save_entry(category("Тест", Some(a.id))?)?;
+        let right = lib.save_entry(category("Тест", Some(b.id))?)?;
+        assert_ne!(left.category_key(), right.category_key());
+        assert!(lib.save_entry(category("тест", Some(a.id))?).is_err());
+        let mut duplicate = right.clone();
+        duplicate.fields.push("size".into());
+        assert!(lib.save_entry(duplicate).is_err());
+        let revisions = lib
+            .entries()?
+            .iter()
+            .map(|e| (e.id, e.revision))
+            .collect::<Vec<_>>();
+        assert!(
+            lib.move_category(right.id, Some(a.id), &[left.id, right.id], &revisions)
+                .is_err()
+        );
+        for row in [&left, &right] {
+            lib.save(Part {
+                id: -1,
+                name: row.category_key().clone(),
+                category: row.category_key().clone(),
+                ..Default::default()
+            })?;
+        }
+        assert_eq!(lib.category_fields()?.len(), 4);
+        lib.save_entry(Entry {
+            name: "Renamed".into(),
+            ..right
+        })?;
+        let cards = lib.parts()?;
+        assert!(
+            cards
+                .iter()
+                .any(|p| p.name == "Тест" && p.category == "Тест")
+        );
+        assert!(
+            cards
+                .iter()
+                .any(|p| p.name != "Тест" && p.category == "Renamed")
+        );
         Ok(())
     }
     #[test]
@@ -844,9 +944,36 @@ mod tests {
             .is_err()
         );
         assert_eq!(lib.parts()?[0].stock, 0);
+        let other = lib.save_entry(Entry {
+            name: "Other".into(),
+            id: -1,
+            revision: 0,
+            ..project
+        })?;
         let mut revised = expense;
+        revised.project = Some(other.id);
+        revised.notes = "Correction".into();
+        revised.lines[0].quantity = 4;
+        assert!(lib.save_entry(revised.clone()).is_err());
+        assert_eq!(lib.parts()?[0].stock, 0);
+        assert_ne!(
+            lib.entries()?
+                .into_iter()
+                .find(|e| e.id == revised.id)
+                .unwrap()
+                .project,
+            revised.project
+        );
         revised.lines[0].quantity = 2;
-        lib.save_entry(revised)?;
+        let saved = lib.save_entry(revised)?;
+        let stored = lib
+            .entries()?
+            .into_iter()
+            .find(|e| e.id == saved.id)
+            .unwrap();
+        assert_eq!(stored.project, Some(other.id));
+        assert_eq!(stored.notes, "Correction");
+        lib.save_entry(stored)?;
         assert_eq!(lib.parts()?[0].stock, 1);
         assert_eq!(lib.save(lib.parts()?.remove(0))?.stock, 1);
         Ok(())

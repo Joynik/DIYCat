@@ -1,5 +1,5 @@
 import type { Part } from "./catalog";
-import { categoryPaths, type Entry, type Line } from "./ledger";
+import { categoryKey, categoryPaths, type Entry, type Line } from "./ledger";
 
 export type Item = { order: Entry; line: Line; part: Part; index: number };
 export function purchaseItems(entries: Entry[], parts: Part[]) {
@@ -58,7 +58,7 @@ export function filterItems(items: Item[], entries: Entry[], q: typeof filters) 
         ({ order, line, part }) =>
             (!q.category ||
                 part.category === q.category ||
-                paths.get(part.category)?.some((e) => e.name === q.category)) &&
+                paths.get(part.category)?.some((e) => categoryKey(e) === q.category)) &&
             (!q.store || order.group === q.store) &&
             (!q.carrier || line.delivery === q.carrier) &&
             (!q.stage || order.status === q.stage) &&
