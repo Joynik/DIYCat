@@ -4,7 +4,7 @@ import { delta, type Entry } from "./ledger";
 export function reviewRemoval(record: Part | Entry, entries: Entry[], parts: Part[]) {
     const { id, revision, name } = record;
     const kind = "kind" in record ? record.kind : "component";
-    if (kind !== "note" && kind !== "component" && kind !== "purchase") {
+    if (kind !== "note" && kind !== "component" && kind !== "purchase" && kind !== "expense") {
         throw Error("Unsupported record");
     }
     const linked =
@@ -12,9 +12,10 @@ export function reviewRemoval(record: Part | Entry, entries: Entry[], parts: Par
             ? entries.filter((e) => e.lines.some((line) => line.component === id))
             : [];
     const changes = new Map<number, number>();
-    if ("kind" in record && delta(record) === 1) {
+    const movement = "kind" in record ? delta(record) : 0;
+    if ("kind" in record && movement !== 0) {
         for (const row of record.lines) {
-            changes.set(row.component, (changes.get(row.component) ?? 0) + row.quantity);
+            changes.set(row.component, (changes.get(row.component) ?? 0) + movement * row.quantity);
         }
     }
     const stock = parts
@@ -26,7 +27,10 @@ export function reviewRemoval(record: Part | Entry, entries: Entry[], parts: Par
             after: p.stock - (changes.get(p.id) ?? 0),
         }));
     const blocked =
-        linked.length > 0 || stock.length !== changes.size || stock.some((s) => s.after < 0);
+        (kind === "expense" && !changes.size) ||
+        linked.length > 0 ||
+        stock.length !== changes.size ||
+        stock.some((s) => s.after < 0);
     return { name, kind, id, revision, linked, stock, blocked };
 }
 export type Review = ReturnType<typeof reviewRemoval>;

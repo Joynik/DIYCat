@@ -10,6 +10,7 @@ pub enum Target {
     Component,
     Note,
     Purchase,
+    Expense,
 }
 
 #[derive(Deserialize)]
@@ -88,11 +89,12 @@ impl Library {
                     return Err(stale.into());
                 }
             }
-            Target::Note | Target::Purchase => {
-                let key = if matches!(kind, Target::Note) {
-                    "note"
-                } else {
-                    "purchase"
+            Target::Note | Target::Purchase | Target::Expense => {
+                let key = match kind {
+                    Target::Note => "note",
+                    Target::Purchase => "purchase",
+                    Target::Expense => "expense",
+                    Target::Component => unreachable!(),
                 };
                 if !tx.query_row(
                     "SELECT EXISTS(SELECT 1 FROM entries WHERE id=? AND revision=? AND kind=?)",
@@ -101,14 +103,15 @@ impl Library {
                 )? {
                     return Err(stale.into());
                 }
-                if matches!(kind, Target::Purchase) {
+                if !matches!(kind, Target::Note) {
+                    let expense = matches!(kind, Target::Expense);
                     let mut query = tx.prepare(
                         "SELECT p.component_id,s.balance,p.quantity
                          FROM positions p JOIN stock s USING(component_id)
-                         WHERE p.entry_id=? AND p.movement=1",
+                         WHERE p.entry_id=? AND p.movement=?",
                     )?;
                     let mut affected = BTreeMap::new();
-                    for row in query.query_map([id], |r| {
+                    for row in query.query_map([id, if expense { -1 } else { 1 }], |r| {
                         Ok((
                             r.get::<_, i64>(0)?,
                             r.get::<_, i64>(1)?,
@@ -116,12 +119,12 @@ impl Library {
                         ))
                     })? {
                         let (part, balance, quantity) = row?;
-                        if balance < quantity {
+                        if !expense && balance < quantity {
                             return Err("Removing this receipt would make stock negative.".into());
                         }
                         affected.insert(part, balance);
                     }
-                    if balances != affected {
+                    if (expense && affected.is_empty()) || balances != affected {
                         return Err(stale.into());
                     }
                     tx.execute("DELETE FROM positions WHERE entry_id=?", [id])?;
@@ -310,6 +313,64 @@ mod tests {
         assert!(!stock.contains_key(&a));
         assert_eq!(stock[&b], 2);
         assert!(lib.remove_record(delete(3)?).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn undo_expense_uses_saved_lines_and_checks_revision_and_all_balances() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut lib = Library::create(root.path())?;
+        let a = part(&mut lib, "A")?.id;
+        let b = part(&mut lib, "B")?.id;
+        lib.save_entry(Entry {
+            lines: vec![line(a, 5), line(b, 3)],
+            status: "received".into(),
+            ..entry("purchase")?
+        })?;
+        let project = lib.save_entry(Entry {
+            lines: vec![line(a, 2), line(b, 3)],
+            ..entry("project")?
+        })?;
+        let expense = lib.save_entry(Entry {
+            project: Some(project.id),
+            lines: project.lines.clone(),
+            ..entry("expense")?
+        })?;
+        lib.save_entry(Entry {
+            lines: vec![line(a, 1)],
+            ..project
+        })?;
+        let undo = |revision, stock| Removal {
+            balances: BTreeMap::from([(a, 3), (b, stock)]),
+            ..request(Target::Expense, expense.id, revision)
+        };
+        let before = lib.revision()?;
+        assert!(lib.remove_record(undo(2, 0)).is_err());
+        assert!(
+            lib.remove_record(request(Target::Expense, expense.id, 1))
+                .is_err()
+        );
+        assert!(
+            lib.remove_record(request(Target::Purchase, expense.id, 1))
+                .is_err()
+        );
+        assert_eq!(before, lib.revision()?);
+        lib.save_entry(Entry {
+            lines: vec![line(b, 4)],
+            status: "received".into(),
+            ..entry("purchase")?
+        })?;
+        assert!(lib.remove_record(undo(1, 0)).is_err());
+        assert_eq!(
+            crate::ledger::balances(&lib.db)?,
+            BTreeMap::from([(a, 3), (b, 4)])
+        );
+        lib.remove_record(undo(1, 4))?;
+        assert!(lib.remove_record(undo(1, 4)).is_err());
+        assert_eq!(
+            crate::ledger::balances(&lib.db)?,
+            BTreeMap::from([(a, 5), (b, 7)])
+        );
         Ok(())
     }
 }

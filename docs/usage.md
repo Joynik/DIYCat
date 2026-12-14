@@ -150,6 +150,17 @@ In **Settings**, under **Statuses**, open **Purchases**. Enter one pending stage
 default first. The built-in codes are `ordered` and `in_transit`. DIYCat always supplies
 **Received** separately. Removing a pending stage leaves existing orders unchanged.
 
+## Undo an expense (after 0.3.0)
+
+1. Open **Expenses** and choose **Undo expense** beside the record.
+2. Check the expense ID and the current and resulting quantities for each component.
+3. Choose **Return to stock** to remove the expense, or **Cancel** to keep it.
+
+DIYCat returns the quantities saved in the expense, even if the project has changed since then. It
+leaves the project and purchases intact. If the expense or any affected balance changes during
+review, DIYCat rejects the entire operation. Review the refreshed record before trying again. To
+post the expense again, create a new record.
+
 ## Delete a record (after 0.3.0)
 
 Use the trash button beside a note or an order in **Purchases → Orders**. For a component, select

@@ -1,5 +1,5 @@
 import { Button, Group, Modal, Stack, Text } from "@mantine/core";
-import { Trash2 } from "lucide-react";
+import { Trash2, Undo2 } from "lucide-react";
 import * as React from "react";
 
 import type { Part } from "./catalog";
@@ -8,6 +8,7 @@ import type { Review } from "./removal";
 import { Tool, type Translate } from "./ui";
 
 export type AskRemoval = (record: Part | Entry) => void;
+const undoLabel = (t: Translate) => t("Undo expense", "Отменить списание", "Скасувати списання");
 export function RemoveButton({
     record,
     ask,
@@ -17,11 +18,14 @@ export function RemoveButton({
     ask: AskRemoval;
     t: Translate;
 }) {
+    const expense = "kind" in record && record.kind === "expense";
     const click = React.useCallback(() => ask(record), [ask, record]);
     return (
         <Tool
-            label={t("Delete", "Удалить", "Видалити") + " · " + record.name}
-            icon={Trash2}
+            label={
+                (expense ? undoLabel(t) : t("Delete", "Удалить", "Видалити")) + " · " + record.name
+            }
+            icon={expense ? Undo2 : Trash2}
             click={click}
         />
     );
@@ -40,11 +44,14 @@ export function RemovalDialog({
     busy: boolean;
 }) {
     const component = review.kind === "component";
-    const title = component
-        ? t("Delete component", "Удаление компонента", "Видалення компонента")
-        : review.kind === "note"
-          ? t("Delete note", "Удаление заметки", "Видалення нотатки")
-          : t("Delete purchase", "Удаление закупки", "Видалення закупівлі");
+    const expense = review.kind === "expense";
+    const title = expense
+        ? undoLabel(t)
+        : component
+          ? t("Delete component", "Удаление компонента", "Видалення компонента")
+          : review.kind === "note"
+            ? t("Delete note", "Удаление заметки", "Видалення нотатки")
+            : t("Delete purchase", "Удаление закупки", "Видалення закупівлі");
     return (
         <Modal
             opened
@@ -91,14 +98,23 @@ export function RemovalDialog({
                             )}
                         </p>
                     ))}
-                {review.kind === "purchase" &&
+                {expense && !review.blocked && (
+                    <p>
+                        {t(
+                            "This removes the expense and returns the recorded quantities to stock. The project stays unchanged.",
+                            "Запись о списании будет удалена. Компоненты вернутся на склад в списанном количестве. Проект останется без изменений.",
+                            "Запис про списання буде видалено. Компоненти повернуться на склад у списаній кількості. Проєкт залишиться без змін.",
+                        )}
+                    </p>
+                )}
+                {((expense && !review.blocked) || review.kind === "purchase") &&
                     (review.stock.length ? (
                         <>
                             <small>
                                 {t(
-                                    "Stock before and after deletion",
-                                    "Остаток до и после удаления",
-                                    "Залишок до та після видалення",
+                                    "Stock before and after",
+                                    "Остаток до и после",
+                                    "Залишок до та після",
                                 )}
                             </small>
                             {review.stock.map((row) => (
@@ -121,11 +137,17 @@ export function RemovalDialog({
                     ))}
                 {review.blocked && !component && (
                     <p role="alert">
-                        {t(
-                            "Cannot reverse this receipt. Check stock and recorded expenses.",
-                            "Нельзя отменить поступление. Проверьте остатки и списания.",
-                            "Не можна скасувати надходження. Перевірте залишки й списання.",
-                        )}
+                        {expense
+                            ? t(
+                                  "Cannot return stock. Check the expense and linked components.",
+                                  "Не удалось вернуть остатки. Проверьте списание и связанные компоненты.",
+                                  "Не вдалося повернути залишки. Перевірте списання й пов’язані компоненти.",
+                              )
+                            : t(
+                                  "Cannot reverse this receipt. Check stock and recorded expenses.",
+                                  "Нельзя отменить поступление. Проверьте остатки и списания.",
+                                  "Не можна скасувати надходження. Перевірте залишки й списання.",
+                              )}
                     </p>
                 )}
                 {!review.blocked && (
@@ -145,7 +167,9 @@ export function RemovalDialog({
                     </Button>
                     {!review.blocked && (
                         <Button color="red" loading={busy} onClick={confirm}>
-                            {t("Delete", "Удалить", "Видалити")}
+                            {expense
+                                ? t("Return to stock", "Вернуть на склад", "Повернути на склад")
+                                : t("Delete", "Удалить", "Видалити")}
                         </Button>
                     )}
                 </Group>

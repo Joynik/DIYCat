@@ -32,3 +32,25 @@ test("linked components cannot be deleted and notes are independent", () => {
         entries: [order],
     });
 });
+
+test("undo previews the expense snapshot and keeps the project and receipt", () => {
+    const project = {
+        ...emptyEntry("project"),
+        id: 7,
+        lines: [{ ...emptyLine, component: 3, quantity: 9 }],
+    };
+    const expense = {
+        ...emptyEntry("expense"),
+        id: 8,
+        project: 7,
+        lines: [{ ...emptyLine, component: 3, quantity: 2 }],
+    };
+    const entries = [project, order, expense];
+    const review = reviewRemoval(expense, entries, [card]);
+    expect(review.stock).toEqual([{ id: 3, name: "", before: 5, after: 7 }]);
+    const result = removeDemo(review, entries, [card]);
+    expect(result.entries).toEqual([project, order]);
+    expect(result.parts[0].stock).toBe(7);
+    expect(reviewRemoval(expense, entries, []).blocked).toBe(true);
+    expect(reviewRemoval({ ...expense, lines: [] }, entries, [card]).blocked).toBe(true);
+});

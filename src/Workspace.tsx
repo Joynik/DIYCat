@@ -755,7 +755,9 @@ export function Workspace({
                                                   : "›"}
                                         </strong>
                                     </button>
-                                    {(e.kind === "purchase" || e.kind === "note") && (
+                                    {(e.kind === "expense" ||
+                                        e.kind === "purchase" ||
+                                        e.kind === "note") && (
                                         <RemoveButton record={e} ask={askRemoval} t={t} />
                                     )}
                                 </div>
