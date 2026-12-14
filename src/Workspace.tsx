@@ -19,6 +19,7 @@ import * as React from "react";
 
 import { categories, fields, type Part } from "./catalog";
 import { Gallery } from "./Gallery";
+import { useJournal } from "./Journal";
 import {
     categoryLabel,
     categoryPaths,
@@ -602,6 +603,24 @@ export function Workspace({
         [navigate],
     );
     const paths = React.useMemo(() => categoryPaths(entries), [entries]);
+    const rows = React.useMemo(() => {
+        const selected = entries.filter((e) => e.kind === kind);
+        if (kind === "category") {
+            selected.sort((a, b) =>
+                (categoryLabel(paths.get(a.name)) ?? a.name).localeCompare(
+                    categoryLabel(paths.get(b.name)) ?? b.name,
+                ),
+            );
+        }
+        return selected;
+    }, [entries, kind, paths]);
+    const journal = useJournal(
+        entries,
+        rows,
+        kind === "purchase",
+        t,
+        !items && !draft && (kind === "purchase" || kind === "expense"),
+    );
     if (kind === "reference") {
         return (
             <References
@@ -613,14 +632,7 @@ export function Workspace({
             />
         );
     }
-    const rows = entries.filter((e) => e.kind === kind);
-    if (kind === "category") {
-        rows.sort((a, b) =>
-            (categoryLabel(paths.get(a.name)) ?? a.name).localeCompare(
-                categoryLabel(paths.get(b.name)) ?? b.name,
-            ),
-        );
-    }
+
     return (
         <ScrollArea className="catalogScroll">
             <main className="workspace">
@@ -687,8 +699,9 @@ export function Workspace({
                                     <strong>{parts.filter((p) => p.category === c).length}</strong>
                                 </section>
                             ))}
+                        {journal.controls}
                         {!items &&
-                            rows.map((e) => (
+                            journal.visible.map((e) => (
                                 <div className="recordActions" key={e.id}>
                                     <button value={e.id} className="record" onClick={open}>
                                         <div>
@@ -747,6 +760,7 @@ export function Workspace({
                                     )}
                                 </div>
                             ))}
+                        {journal.pager}
                     </Stack>
                 )}
                 {kind === "purchase" && rows.length > 0 && (

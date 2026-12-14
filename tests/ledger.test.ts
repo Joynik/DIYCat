@@ -7,6 +7,8 @@ import {
     categoryPaths,
     emptyEntry,
     emptyLine,
+    journalDefaults,
+    journalRows,
     localFields,
     total,
 } from "../src/ledger";
@@ -63,4 +65,45 @@ test("parent filters include nested parts and fields follow the full path", () =
     expect(categoryLabel(path)).toBe("Root › Nested › Leaf");
     expect(matches({ ...blank, category: "Leaf" }, "", ["Root"], false, path)).toBe(true);
     expect(matches({ ...blank, category: "Leaf" }, "", ["Other"], false, path)).toBe(false);
+});
+
+test("order totals count positions across pages and filters preserve source order", () => {
+    const rows = Array.from({ length: 27 }, (_, id) => ({
+        ...emptyEntry("purchase"),
+        id,
+        group: id ? "Shop" : "Other",
+        status: id ? "received" : "ordered",
+        number: String(id),
+        lines: [{ ...emptyLine, quantity: 8 }],
+    }));
+    const q = { ...journalDefaults(true), store: "Shop", stage: "received", page: 2 };
+    const result = journalRows(rows, new Map(), q);
+    expect(result.positions).toBe(26);
+    expect(result.counts.get("received")).toBe(26);
+    expect(result.visible.map((e) => e.id)).toEqual([1]);
+    expect(
+        journalRows(rows, new Map(), { ...q, page: 1, sort: "number", desc: false }).visible[1].id,
+    ).toBe(2);
+    expect(rows[0].id).toBe(0);
+    expect(journalRows(rows, new Map(), { ...q, store: "Other" }).total).toBe(0);
+});
+test("expenses follow project IDs and sort by date then newest ID", () => {
+    const rows = Array.from([1, 2, 3], (id) => ({
+        ...emptyEntry("expense"),
+        id,
+        project: id === 2 ? 2 : 1,
+        date: id === 3 ? "2020-01-01" : "2021-01-01",
+    }));
+    const projects = new Map([
+        [1, "B"],
+        [2, "A"],
+    ]);
+    const q = journalDefaults(false);
+    expect(journalRows(rows, projects, q).visible.map((e) => e.id)).toEqual([2, 1, 3]);
+    expect(
+        journalRows(rows, projects, { ...q, project: "1", page: 5 }).visible.map((e) => e.id),
+    ).toEqual([1, 3]);
+    expect(journalRows(rows, projects, { ...q, sort: "project" }).visible.map((e) => e.id)).toEqual(
+        [3, 1, 2],
+    );
 });

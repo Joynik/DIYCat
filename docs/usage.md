@@ -110,6 +110,16 @@ purchase, enter the rate you actually paid.
 Below the original total, DIYCat shows the equivalent at the NBU rates for the displayed date.
 Viewing this comparison preserves the recorded rate.
 
+## Filter orders and expenses (after 0.3.0)
+
+Open **Purchases** and select **Orders**. Combine **Store** and **Status** to narrow the list. Sort
+by internal order ID, order number, store, status, date or item count. Open **Expenses** to filter
+by project and sort by project, notes, date or item count.
+
+Use the arrow to reverse the order. **Clear filters** restores the default order and first page.
+Each page lists up to 25 records. Totals and order status counts cover all matching pages. Each line
+counts as one item regardless of quantity. The **Items** tab keeps separate filters.
+
 ## Purchase items (after 0.3.0)
 
 Open **Purchases** and choose **Items** to see individual lines across orders. Search by component

@@ -166,3 +166,74 @@ export function copyPosition(lines: Line[], index: number) {
     next.splice(index + 1, 0, { ...lines[index], lineId: crypto.randomUUID() });
     return next;
 }
+
+export function journalDefaults(purchases: boolean) {
+    return {
+        store: "",
+        stage: "",
+        project: "",
+        sort: purchases ? "id" : "date",
+        desc: true,
+        page: 1,
+    };
+}
+export function journalRows(
+    rows: Entry[],
+    projects: Map<number, string>,
+    q: ReturnType<typeof journalDefaults>,
+) {
+    const filtered = rows.filter(
+        (e) =>
+            (!q.store || e.group === q.store) &&
+            (!q.stage || e.status === q.stage) &&
+            (!q.project || String(e.project) === q.project),
+    );
+    const value = (e: Entry) => {
+        switch (q.sort) {
+            case "project":
+                return projects.get(e.project ?? -1) ?? "";
+            case "positions":
+                return e.lines.length;
+            case "store":
+                return e.group;
+            case "number":
+                return e.number;
+            case "status":
+                return e.status;
+            case "notes":
+                return e.notes;
+            case "date":
+                return e.date;
+            default:
+                return e.id;
+        }
+    };
+    const collator = new Intl.Collator(undefined, { numeric: true });
+    filtered.sort((a, b) => {
+        const x = value(a),
+            y = value(b);
+        const order =
+            typeof x === "number" && typeof y === "number"
+                ? x - y
+                : collator.compare(String(x), String(y));
+        return (q.desc ? -order : order) || b.id - a.id;
+    });
+    const counts = new Map<string, number>();
+    let positions = 0;
+    for (const e of filtered) {
+        positions += e.lines.length;
+        if (e.status) {
+            counts.set(e.status, (counts.get(e.status) ?? 0) + 1);
+        }
+    }
+    const pages = Math.max(1, Math.ceil(filtered.length / 25));
+    const page = Math.min(pages, q.page);
+    return {
+        counts,
+        positions,
+        total: filtered.length,
+        page,
+        pages,
+        visible: filtered.slice((page - 1) * 25, page * 25),
+    };
+}
