@@ -18,14 +18,14 @@ import { useState } from "react";
 
 import { bins, type Part } from "./catalog";
 import { Gallery } from "./Gallery";
-import { type Entry, reference } from "./ledger";
+import { type Entry, reference, statusOptions } from "./ledger";
 import { Specification } from "./Specifications";
 import { defaults, fieldRule, issue, type Rules } from "./specs";
 import { type Translate, translate } from "./ui";
 
 const dimensions = ["width", "length", "height"] as const;
 const ports = ["I²C", "USB", "SPI", "UART", "GPIO", "PWM"];
-const statuses = ["Standard", "Archived"];
+
 export function Editor({
     entries,
     demoMode,
@@ -306,7 +306,7 @@ export function Editor({
                         <Select
                             label={t("Status", "Статус", "Статус")}
                             allowDeselect={false}
-                            data={opts(statuses)}
+                            data={opts(statusOptions(entries, "components", p.status))}
                             {...props("status")}
                         />
                         <Switch

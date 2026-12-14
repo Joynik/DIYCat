@@ -130,7 +130,6 @@ export function Backup({
             </Group>
             {connected && (
                 <>
-                    <b>{t("Backups", "Резервные копии", "Резервні копії")}</b>
                     <Button variant="default" disabled={busy} value="destination" onClick={click}>
                         {t(
                             "Choose folder · Google Drive",

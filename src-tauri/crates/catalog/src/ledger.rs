@@ -233,8 +233,13 @@ impl Library {
                     | "units"
                     | "signs"
                     | "separators"
+                    | "projects"
+                    | "components"
             ) {
                 return Err("Unknown reference list".into());
+            }
+            if matches!(entry.name.as_str(), "projects" | "components") && entry.fields.is_empty() {
+                return Err("Add a status".into());
             }
             if entry.fields.iter().any(|v| {
                 v.is_empty()
@@ -305,6 +310,25 @@ impl Library {
 mod tests {
     use super::*;
     use crate::{Part, initialize};
+
+    #[test]
+    fn custom_status_lists_preserve_order_and_require_a_default() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut lib = Library::create(tmp.path())?;
+        for name in ["projects", "components"] {
+            let mut list: Entry = serde_json::from_value(
+                serde_json::json!({"id":-1,"revision":0,"kind":"reference","name":name}),
+            )?;
+            assert!(lib.save_entry(list.clone()).is_err());
+            list.fields = vec!["Review".into(), "Active".into()];
+            lib.save_entry(list)?;
+        }
+        drop(lib);
+        let entries = Library::open(tmp.path())?.entries()?;
+        assert_eq!(entries.len(), 2);
+        assert!(entries.iter().all(|e| e.fields == ["Review", "Active"]));
+        Ok(())
+    }
     #[test]
     fn category_inheritance_and_cycles() -> Result<()> {
         let dir = tempfile::tempdir()?;

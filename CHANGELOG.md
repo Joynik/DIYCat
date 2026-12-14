@@ -4,12 +4,23 @@
 
 ### Added
 
+- Configure project and component statuses and their defaults in each local library.
 - Preview CSV imports and exports for categories, components and individual cards.
 - Reject stale previews and roll back the entire import on validation errors.
 - Manage nine ordered reference lists in the local library and format numbers and ranges.
 - Attach, reorder and remove project photos using the same gallery as component cards.
 - Configure eight specification types, units, defaults, required fields and numeric limits.
 - Inspect inherited rules with the CLI `schema` command and validate them during previews and saves.
+
+### Changed
+
+- Separate the Settings page from the sidebar Appearance panel and guide the first action in empty
+  sections.
+
+### Fixed
+
+- Keep the accent on primary buttons during hover and offer a draft choice when navigating from an
+  editor.
 
 ## 0.2.0 — 2026-12-14
 

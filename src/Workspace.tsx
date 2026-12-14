@@ -27,28 +27,18 @@ import {
     type Line,
     reference,
     sections,
+    statusOptions,
     total,
 } from "./ledger";
+import { EmptyPanel } from "./Preferences";
 import { References } from "./References";
 import { Definitions } from "./Specifications";
 import { fieldRule, issue, type Rule } from "./specs";
 import { desktop } from "./storage";
-import { Photo, Picture, Tool, type Translate, translate } from "./ui";
+import { Photo, Picture, status, Tool, type Translate, translate } from "./ui";
 
 const addIcon = <Plus size={16} />;
 const currencies = ["UAH", "USD", "EUR", "CNY"];
-const states: Record<string, [string, string, string]> = {
-    ordered: ["Ordered", "Заказано", "Замовлено"],
-    received: ["Received", "Получено", "Отримано"],
-    idea: ["Idea", "Идея", "Ідея"],
-    planned: ["Planned", "В планах", "Заплановано"],
-    completed: ["Completed", "Завершён", "Завершено"],
-    archived: ["Archived", "Архив", "Архів"],
-};
-function status(value: string, t: Translate) {
-    const key = Object.keys(states).find((k) => k === value);
-    return key && key in states ? t(...states[key]) : "";
-}
 type Props = {
     demoMode: boolean;
     t: Translate;
@@ -335,10 +325,10 @@ function EntryForm({
     );
     const choices = React.useMemo(
         () =>
-            (purchase ? ["ordered", "received"] : ["idea", "planned", "completed", "archived"]).map(
+            (purchase ? ["ordered", "received"] : statusOptions(entries, "projects", v.status)).map(
                 (value) => ({ label: status(value, t), value }),
             ),
-        [purchase, t],
+        [purchase, t, entries, v.status],
     );
     return (
         <form
@@ -353,7 +343,18 @@ function EntryForm({
         >
             <Stack>
                 <Group justify="space-between">
-                    <h2>{initial.name || t("New entry", "Новая запись", "Новий запис")}</h2>
+                    <h2>
+                        {initial.name ||
+                            (project
+                                ? t("New project", "Новый проект", "Новий проєкт")
+                                : category
+                                  ? t("New category", "Новая категория", "Нова категорія")
+                                  : purchase
+                                    ? t("New purchase", "Новая закупка", "Нова закупівля")
+                                    : expense
+                                      ? t("New expense", "Новый расход", "Нова витрата")
+                                      : t("New note", "Новая заметка", "Нова нотатка"))}
+                    </h2>
                     <Group>
                         <Button variant="default" onClick={done}>
                             {t("Cancel", "Отмена", "Скасувати")}
@@ -540,7 +541,13 @@ export function Workspace({
         setDraft(null);
         editing(false);
     }, [editing]);
-    const create = React.useCallback(() => begin(emptyEntry(kind)), [begin, kind]);
+    const create = React.useCallback(() => {
+        const entry = emptyEntry(kind);
+        if (kind === "project") {
+            entry.status = statusOptions(entries, "projects")[0];
+        }
+        begin(entry);
+    }, [begin, kind, entries]);
     const open = React.useCallback(
         (event: React.MouseEvent<HTMLButtonElement>) => {
             const found = entries.find((e) => e.id === Number(event.currentTarget.value));
@@ -590,7 +597,7 @@ export function Workspace({
                     <Stack gap="lg">
                         <Group justify="space-between">
                             <h1>{labels[page]}</h1>
-                            {kind && (
+                            {kind && (rows.length > 0 || (demoMode && kind === "category")) && (
                                 <Button leftSection={addIcon} onClick={create}>
                                     {t("Add", "Добавить", "Додати")}
                                 </Button>
@@ -620,6 +627,9 @@ export function Workspace({
                                     </button>
                                 ))}
                             </>
+                        )}
+                        {kind && !rows.length && !(demoMode && kind === "category") && (
+                            <EmptyPanel t={t} page={page} action={create} />
                         )}
                         {demoMode &&
                             kind === "category" &&
@@ -684,9 +694,6 @@ export function Workspace({
                                 </strong>
                             </button>
                         ))}
-                        {kind && (!demoMode || kind !== "category") && !rows.length && (
-                            <p>{t("No entries yet", "Записей пока нет", "Записів ще немає")}</p>
-                        )}
                     </Stack>
                 )}
             </main>

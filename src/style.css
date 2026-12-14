@@ -15,34 +15,33 @@ body {
     height: 100dvh;
     overflow: hidden;
 }
-button,
-summary {
+:where(button, summary) {
     cursor: pointer;
     font: inherit;
     color: inherit;
     border: 0;
     background: transparent;
 }
-button:disabled {
+:where(button:disabled) {
     opacity: 0.52;
     cursor: default;
 }
-nav,
+.sidebar,
 aside,
 main,
 .editor {
     padding: var(--pad);
     min-width: 0;
 }
-nav,
+.sidebar,
 aside {
     display: flex;
     flex-direction: column;
 }
-nav {
+.sidebar {
     position: relative;
     flex: none;
-    width: clamp(182px, 16vw, 245px);
+    width: clamp(204px, 16vw, 245px);
     padding-inline: 12px;
     background: var(--panel);
     border-right: 1px solid var(--line);
@@ -50,7 +49,7 @@ nav {
     z-index: 2;
 }
 .brand,
-nav button,
+.sidebar button,
 .identity {
     display: flex;
     align-items: center;
@@ -59,18 +58,18 @@ nav button,
 .brand {
     font-size: 25px;
     letter-spacing: -1px;
-    margin: 0 0 30px 6px;
+    margin: 0 0 var(--gap) 6px;
 }
 .brand img {
     width: 42px;
 }
-nav > button {
-    padding: 12px;
+.sidebar > button {
+    padding: clamp(7px, 1.1vh, 12px) 12px;
     border-radius: 9px;
     margin-bottom: 4px;
     font-weight: 500;
 }
-nav small {
+.sidebar small {
     padding: 12px;
 }
 .toggle {
@@ -83,15 +82,15 @@ nav small {
     height: 30px;
     border-radius: 50%;
 }
-.compact nav {
+.compact .sidebar {
     width: 80px;
 }
 .compact .brand {
     margin-left: 0;
 }
-.compact nav > button span,
-.compact nav b,
-.compact nav small {
+.compact .sidebar > button span,
+.compact .sidebar b,
+.compact .sidebar small {
     display: none;
 }
 .spacer {
@@ -187,7 +186,14 @@ h1 small {
 .rows button[data-on="true"] {
     box-shadow: inset 3px 0 var(--mantine-color-brand-6);
 }
-button:not(:disabled):hover {
+:where(
+        .sidebar > button,
+        .record,
+        .rows button,
+        .grid button,
+        .mode,
+        .editor button[draggable]
+    ):not(:disabled):hover {
     background-color: var(--mantine-color-default-hover);
 }
 [data-on="true"],
@@ -321,8 +327,8 @@ dd {
         flex-wrap: wrap;
         align-content: start;
     }
-    nav,
-    .compact nav {
+    .sidebar,
+    .compact .sidebar {
         width: 100%;
         flex-direction: row;
         align-items: center;
@@ -333,12 +339,11 @@ dd {
         margin: 0;
     }
     .toggle,
-    nav > button:disabled,
-    nav small,
-    nav > button span {
+    .sidebar small,
+    .sidebar > button span {
         display: none;
     }
-    nav > button {
+    .sidebar > button {
         margin: 0;
     }
     aside,
@@ -369,7 +374,7 @@ dd {
     --muted: #bbb;
 }
 
-nav .toggle button {
+.sidebar .toggle button {
     width: 30px;
     height: 30px;
 }
@@ -449,4 +454,231 @@ nav .toggle button {
 .editor button[draggable="true"] img {
     display: block;
     object-fit: contain;
+}
+
+.sidebar > button {
+    text-align: left;
+    line-height: 1.35;
+    transition: background-color 120ms;
+}
+.sidebar svg {
+    flex: none;
+}
+.sidebar > button[data-on="true"] {
+    font-weight: 650;
+    box-shadow: inset 3px 0 var(--mantine-color-brand-6);
+}
+.sidebar > .appearance {
+    background: var(--mantine-color-body);
+    border: 1px solid var(--line);
+    box-shadow: 0 2px 4px #00000008;
+    margin-top: var(--mantine-spacing-xs);
+    gap: var(--mantine-spacing-xs);
+    font-weight: 600;
+}
+.appearance i {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--mantine-color-brand-6);
+    margin-left: auto;
+    box-shadow: 0 0 0 4px var(--wash);
+}
+.compact .appearance :is(i, svg:last-child) {
+    display: none;
+}
+.compact .sidebar > button {
+    justify-content: center;
+}
+.modes,
+.tones {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--mantine-spacing-xs);
+}
+.mode {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--mantine-spacing-xs);
+    padding: var(--mantine-spacing-xs);
+    border-radius: var(--mantine-radius-md);
+    border: 1px solid var(--line);
+    font-size: var(--mantine-font-size-sm);
+}
+.mode[aria-pressed="true"] {
+    background: var(--wash);
+    border-color: var(--mantine-color-brand-6);
+}
+.mode i {
+    height: 56px;
+    flex: 0 0 100%;
+    border-radius: var(--mantine-radius-sm);
+    --preview: #fff;
+    --rail: #ececef;
+    --ink: #c0c0c5;
+    background:
+        linear-gradient(var(--mantine-color-brand-6) 0 0) 5% 30% / 22% 15%,
+        linear-gradient(var(--rail) 0 0) left / 30% 100%,
+        linear-gradient(var(--ink) 0 0) 58% 20% / 36% 9%,
+        repeating-linear-gradient(to bottom, var(--rail) 0 5px, transparent 5px 10px) 86% 78% / 57%
+            47%,
+        var(--preview);
+    background-repeat: no-repeat;
+    box-shadow: inset 0 0 0 1px #8883;
+}
+.mode[value="dark"] i {
+    --preview: #232427;
+    --rail: #393b42;
+    --ink: #84858d;
+}
+.tones button {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    color: #181818;
+}
+.tones button:is(:hover, [aria-pressed="true"]) {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+    outline-color: var(--mantine-color-text);
+}
+.preferences {
+    max-width: 960px;
+    margin-inline: auto;
+}
+.preferences section {
+    display: grid;
+    grid-template-columns: minmax(175px, 1fr) 2fr;
+    gap: var(--pad);
+    border-top: 1px solid var(--line);
+    padding-block: var(--pad);
+}
+.preferences h1 {
+    margin-bottom: var(--pad);
+}
+.preferences h2 {
+    display: flex;
+    align-items: center;
+    gap: var(--mantine-spacing-sm);
+    font-size: var(--mantine-font-size-lg);
+    align-self: start;
+}
+.preferences h2 svg,
+.trace svg {
+    background: var(--wash);
+    padding: var(--mantine-spacing-xs);
+    border-radius: var(--mantine-radius-md);
+    flex: none;
+    width: 40px;
+    height: 40px;
+}
+.preferences section > * {
+    min-width: 0;
+}
+.preferences small {
+    overflow-wrap: anywhere;
+}
+.preferences .record small {
+    flex: 1;
+}
+.blankSlate {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: var(--gap);
+    margin-block: clamp(24px, 8vh, 96px);
+    padding: var(--pad);
+}
+.blankSlate p {
+    color: var(--muted);
+    max-width: 46ch;
+    text-wrap: balance;
+}
+.blankSlate h2 {
+    font-size: clamp(20px, 2vw, 26px);
+}
+.trace {
+    width: min(100%, 340px);
+    height: 130px;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(var(--line) 1px, transparent 1px) center / 13px 13px;
+    mask-image: linear-gradient(to right, transparent, black 27%, black 73%, transparent);
+    position: relative;
+}
+.trace:before,
+.trace:after {
+    content: "";
+    position: absolute;
+    width: 100%;
+    height: 24px;
+    border-block: 2px solid var(--mantine-color-brand-6);
+    opacity: 0.55;
+    z-index: -1;
+}
+.trace:after {
+    height: 2px;
+    border: 0;
+    background: var(--mantine-color-brand-6);
+}
+.trace svg {
+    width: 76px;
+    height: 76px;
+    padding: var(--gap);
+    box-shadow:
+        0 0 0 6px var(--mantine-color-body),
+        0 0 0 7px var(--line);
+    background: color-mix(in srgb, var(--mantine-color-brand-6) 32%, var(--mantine-color-body));
+}
+@media (min-width: 901px) and (max-height: 740px) {
+    .sidebar {
+        padding-block: 12px;
+    }
+    .sidebar > button {
+        padding-block: 7px;
+    }
+    .sidebar small {
+        padding-block: 6px;
+    }
+}
+@media (max-width: 900px) {
+    .sidebar {
+        flex-wrap: wrap;
+    }
+    .sidebar > .appearance {
+        margin: 0;
+    }
+    .appearance :is(i, svg:last-child) {
+        display: none;
+    }
+    .preferences section {
+        grid-template-columns: 1fr;
+        gap: var(--gap);
+    }
+}
+
+.modalTitle {
+    font-weight: 650;
+    font-size: var(--mantine-font-size-lg);
+}
+.appearance i {
+    flex: none;
+}
+@media (max-width: 1320px) {
+    .sidebar .appearance svg:last-child {
+        display: none;
+    }
+}
+.sidebar > button:focus-visible,
+.tones button:focus-visible,
+.mode:focus-visible,
+.record:focus-visible {
+    outline: 2px solid var(--mantine-color-text);
+    outline-offset: 2px;
 }

@@ -1,4 +1,11 @@
-import { ActionIcon, Button, createTheme, type MantineColorsTuple, Tooltip } from "@mantine/core";
+import {
+    ActionIcon,
+    Button,
+    createTheme,
+    type MantineColorsTuple,
+    Modal,
+    Tooltip,
+} from "@mantine/core";
 import { invoke } from "@tauri-apps/api/core";
 import type { LucideIcon } from "lucide-react";
 import * as React from "react";
@@ -36,6 +43,7 @@ export function theme(hex: string) {
         defaultRadius: "md",
         fontFamily: "-apple-system,BlinkMacSystemFont,system-ui,sans-serif",
         components: {
+            Modal: Modal.extend({ classNames: { title: "modalTitle" } }),
             Button: Button.extend({ defaultProps: { autoContrast: true } }),
             ActionIcon: ActionIcon.extend({
                 defaultProps: { variant: "default", size: "input-sm" },
@@ -148,5 +156,18 @@ export const words: Record<string, [string, string]> = {
     LEDs: ["Светодиоды", "Світлодіоди"],
 };
 export function translate(t: Translate, key: string) {
-    return words[key] ? t(key, ...words[key]) : key;
+    return Object.hasOwn(words, key) ? t(key, ...words[key]) : key;
+}
+
+const states: Record<string, [string, string, string]> = {
+    ordered: ["Ordered", "Заказано", "Замовлено"],
+    received: ["Received", "Получено", "Отримано"],
+    idea: ["Idea", "Идея", "Ідея"],
+    planned: ["Planned", "В планах", "Заплановано"],
+    completed: ["Completed", "Завершён", "Завершено"],
+    archived: ["Archived", "Архив", "Архів"],
+};
+export function status(value: string, t: Translate) {
+    const key = Object.keys(states).find((k) => k === value);
+    return key && key in states ? t(...states[key]) : value;
 }

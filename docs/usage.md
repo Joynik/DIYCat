@@ -18,11 +18,26 @@ a library.
 
 ## Customize the interface
 
-Open **Appearance** at the bottom of the sidebar. Choose English, Russian or Ukrainian. Use
-**Dark mode** and **Accent color** to customize the theme.
+In builds after 0.2.0, open **Settings** in the sidebar for language, library management, status
+lists and backups. Choose English, Russian or Ukrainian. In version 0.2.0, language and library
+controls are in **Appearance**.
+
+Open **Appearance** at the bottom of the sidebar to switch between **Light** and **Dark**. Select a
+swatch or enter a six-digit hex color under **Accent color**. Press Escape to close the panel.
+Changing the appearance preserves the open editor.
+
+When you select a sidebar destination with an editor open, **Keep editing** keeps the draft.
+**Discard draft** leaves the editor without saving.
 
 Click the arrow on the sidebar divider to collapse the sidebar. Click it again to restore the
 labels.
+
+## Configure statuses (after 0.2.0)
+
+In **Settings**, under **Statuses**, select **Components** or **Projects**. Enter one status per
+line. Put the default status first and click **Save**. Existing records keep their status. The
+editor shows the current status even if it is no longer in the list. The component filter includes
+statuses still in use. Purchase statuses retain their stock accounting rules.
 
 ## Find a component
 
@@ -97,8 +112,8 @@ Viewing this comparison preserves the recorded rate.
 
 ## Back up and move a library
 
-1. Open **Appearance** and click **Choose folder · Google Drive**. Select a folder outside your
-   library. For cloud backups, choose a folder that Google Drive syncs.
+1. Open **Settings** (**Appearance** in 0.2.0) and click **Choose folder · Google Drive**. Select a
+   folder outside your library. For cloud backups, choose a folder that Google Drive syncs.
 2. Enable **On launch**, **On quit** or **Daily**. For daily backups, set the local hour.
 3. Choose how many archives to keep. The default is ten per library.
 4. Click **Back up now**. Wait for the ZIP filename, then check the sync status in Google Drive.

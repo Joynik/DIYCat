@@ -1,0 +1,373 @@
+import { Button, ColorInput, Group, Popover, ScrollArea, Stack, Textarea } from "@mantine/core";
+import {
+    Archive,
+    Boxes,
+    Check,
+    ChevronRight,
+    Database,
+    Folder,
+    Languages,
+    Microchip,
+    Moon,
+    Notebook,
+    Palette,
+    Plus,
+    Receipt,
+    ShoppingCart,
+    Sun,
+    Tags,
+} from "lucide-react";
+import * as React from "react";
+
+import { Backup } from "./Backup";
+import { emptyEntry, type Entry, parseList, type StatusKind, statusOptions } from "./ledger";
+import { desktop, type Preferences } from "./storage";
+import { status, type Translate, translate } from "./ui";
+const colors = ["#ffad0a", "#3483fa", "#de4238", "#ffdb22", "#865de1", "#16a481"];
+const tones = colors.map((color) => ({ color, style: { backgroundColor: color } }));
+const pickerProps = { withinPortal: false };
+const plus = <Plus size={17} />;
+export function Appearance({
+    dark,
+    accent,
+    t,
+    pref,
+}: {
+    dark: boolean;
+    accent: string;
+    t: Translate;
+    pref: (p: Partial<Preferences>) => void;
+}) {
+    const label = t("Appearance", "Оформление", "Оформлення");
+    const [custom, editColor] = React.useState(accent);
+    const resetColor = React.useCallback(() => editColor(accent), [accent]);
+    const [opened, set] = React.useState(false);
+    const toggle = React.useCallback(() => set((v) => !v), []);
+    const select = React.useCallback(
+        (e: React.MouseEvent<HTMLButtonElement>) =>
+            pref({ dark: e.currentTarget.value === "dark" }),
+        [pref],
+    );
+    const tint = React.useCallback(
+        (value: string) => {
+            editColor(value);
+            if (/^#[0-9a-f]{6}$/i.test(value)) {
+                pref({ accent: value });
+            }
+        },
+        [pref],
+    );
+    const swatch = React.useCallback(
+        (e: React.MouseEvent<HTMLButtonElement>) => tint(e.currentTarget.value),
+        [tint],
+    );
+    return (
+        <Popover
+            opened={opened}
+            onChange={set}
+            position="right-end"
+            offset={16}
+            width={300}
+            shadow="lg"
+            radius="lg"
+            trapFocus
+            returnFocus
+        >
+            <Popover.Target>
+                <button
+                    className="appearance"
+                    onClick={toggle}
+                    title={label}
+                    aria-label={label}
+                    aria-expanded={opened}
+                >
+                    <Palette size={19} />
+                    <span>{label}</span>
+                    <i />
+                    <ChevronRight size={15} />
+                </button>
+            </Popover.Target>
+            <Popover.Dropdown>
+                <Stack>
+                    <b>{label}</b>
+                    <div className="modes">
+                        {["light", "dark"].map((value, i) => (
+                            <button
+                                key={value}
+                                className="mode"
+                                value={value}
+                                aria-pressed={dark === !!i}
+                                onClick={select}
+                            >
+                                <i aria-hidden="true" />
+                                {i ? <Moon size={15} /> : <Sun size={15} />}
+                                {i ? t("Dark", "Тёмная", "Темна") : t("Light", "Светлая", "Світла")}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="tones">
+                        {tones.map(({ color, style }) => (
+                            <button
+                                key={color}
+                                value={color}
+                                aria-label={color}
+                                aria-pressed={accent.toLowerCase() === color}
+                                onClick={swatch}
+                                style={style}
+                            >
+                                {accent.toLowerCase() === color && <Check size={15} />}
+                            </button>
+                        ))}
+                    </div>
+                    <ColorInput
+                        label={t("Accent color", "Цвет акцента", "Колір акценту")}
+                        format="hex"
+                        value={custom}
+                        onBlur={resetColor}
+                        onChange={tint}
+                        popoverProps={pickerProps}
+                    />
+                </Stack>
+            </Popover.Dropdown>
+        </Popover>
+    );
+}
+const emptyIcons = [Boxes, Microchip, Boxes, Folder, ShoppingCart, Receipt, Notebook];
+export function EmptyPanel({
+    page,
+    t,
+    action,
+    hasCategory,
+}: {
+    page: number;
+    t: Translate;
+    action: () => void;
+    hasCategory?: boolean;
+}) {
+    const Icon = emptyIcons[page];
+    const prompts = [
+        "",
+        hasCategory
+            ? t("Add your first component", "Добавьте первый компонент", "Додайте перший компонент")
+            : t(
+                  "Create a category first",
+                  "Сначала создайте категорию",
+                  "Спочатку створіть категорію",
+              ),
+        t("Create your first category", "Создайте первую категорию", "Створіть першу категорію"),
+        t("Start a project", "Создайте первый проект", "Створіть перший проєкт"),
+        t("Record your first purchase", "Добавьте первую закупку", "Додайте першу закупівлю"),
+        t("Record a project expense", "Добавьте расход по проекту", "Додайте витрату на проєкт"),
+        t("Write your first note", "Создайте первую заметку", "Створіть першу нотатку"),
+    ];
+    const hints = [
+        "",
+        t(
+            "Categories define which specifications appear on each card.",
+            "Категория определяет набор характеристик в карточке.",
+            "Категорія визначає набір характеристик у картці.",
+        ),
+        t(
+            "Group similar parts and define their shared fields.",
+            "Объедините похожие детали и задайте общие характеристики.",
+            "Об’єднайте схожі деталі й задайте спільні характеристики.",
+        ),
+        t(
+            "Plan the parts list and attach photos. Planning leaves stock unchanged.",
+            "Составьте список деталей и добавьте фото. При планировании остатки не меняются.",
+            "Складіть список деталей і додайте фото. Під час планування залишки не змінюються.",
+        ),
+        t(
+            "Received purchases increase stock.",
+            "Полученные закупки пополняют склад.",
+            "Отримані закупівлі поповнюють склад.",
+        ),
+        t(
+            "Choose a project and the parts you used.",
+            "Выберите проект и укажите использованные детали.",
+            "Виберіть проєкт і вкажіть використані деталі.",
+        ),
+        t(
+            "Keep wiring tips and test results here.",
+            "Записывайте схемы подключения и результаты проверок.",
+            "Занотовуйте схеми підключення й результати перевірок.",
+        ),
+    ];
+    return (
+        <section className="blankSlate">
+            <div className="trace">
+                <Icon size={38} strokeWidth={1.6} />
+            </div>
+            <h2>{prompts[page]}</h2>
+            <p>{hints[page]}</p>
+            <Button leftSection={plus} onClick={action}>
+                {page === 1 && !hasCategory
+                    ? t("Categories", "Категории", "Категорії")
+                    : t("Add", "Добавить", "Додати")}
+            </Button>
+        </section>
+    );
+}
+type Options = {
+    t: Translate;
+    entries: Entry[];
+    save: (e: Entry) => Promise<boolean>;
+    editing: (v: boolean) => void;
+};
+function StatusEditor({ t, entries, save, editing }: Options) {
+    const [draft, set] = React.useState<Entry | null>(null);
+    const [text, update] = React.useState("");
+    const kinds: StatusKind[] = ["components", "projects"];
+    const open = React.useCallback(
+        (e: React.MouseEvent<HTMLButtonElement>) => {
+            const key = e.currentTarget.value === "projects" ? "projects" : "components";
+            const row = entries.find((x) => x.kind === "reference" && x.name === key) ?? {
+                ...emptyEntry("reference"),
+                name: key,
+            };
+            set(row);
+            update(statusOptions(entries, key).join("\n"));
+            editing(true);
+        },
+        [entries, editing],
+    );
+    const change = React.useCallback(
+        (e: React.ChangeEvent<HTMLTextAreaElement>) => update(e.currentTarget.value),
+        [],
+    );
+    const close = React.useCallback(() => {
+        set(null);
+        editing(false);
+    }, [editing]);
+    const fields = React.useMemo(() => parseList(text), [text]);
+    const submit = React.useCallback(async () => {
+        if (draft && fields?.length && (await save({ ...draft, fields }))) {
+            close();
+        }
+    }, [draft, fields, save, close]);
+    const label = (s: string) =>
+        s === "components"
+            ? t("Components", "Компоненты", "Компоненти")
+            : t("Projects", "Проекты", "Проєкти");
+    return (
+        <Stack>
+            {draft ? (
+                <>
+                    <Textarea
+                        label={label(draft.name)}
+                        description={t(
+                            "One status per line. The first is the default for new records.",
+                            "По одному статусу в строке. Первый используется для новых записей.",
+                            "По одному статусу в рядку. Перший використовується для нових записів.",
+                        )}
+                        value={text}
+                        onChange={change}
+                        rows={5}
+                        error={
+                            !fields?.length
+                                ? t(
+                                      "Enter unique names up to 120 characters",
+                                      "Введите уникальные названия до 120 символов",
+                                      "Введіть унікальні назви до 120 символів",
+                                  )
+                                : undefined
+                        }
+                    />
+                    <Group justify="end">
+                        <Button variant="default" onClick={close}>
+                            {t("Cancel", "Отмена", "Скасувати")}
+                        </Button>
+                        <Button onClick={submit} disabled={!fields?.length}>
+                            {t("Save", "Сохранить", "Зберегти")}
+                        </Button>
+                    </Group>
+                </>
+            ) : (
+                kinds.map((key) => (
+                    <button className="record" key={key} value={key} onClick={open}>
+                        <b>{label(key)}</b>
+                        <small>
+                            {statusOptions(entries, key)
+                                .map((v) => (key === "projects" ? status(v, t) : translate(t, v)))
+                                .join(" · ")}
+                        </small>
+                        <ChevronRight size={16} />
+                    </button>
+                ))
+            )}
+        </Stack>
+    );
+}
+export function PreferencesPage({
+    title,
+    path,
+    connected,
+    actions,
+    locked,
+    language,
+    ...opts
+}: Options & {
+    title: string;
+    path: string;
+    connected: boolean;
+    actions: React.ReactNode;
+    locked: boolean;
+    language: React.ReactNode;
+}) {
+    const { t } = opts;
+    return (
+        <ScrollArea className="catalogScroll">
+            <main className="preferences">
+                <h1>{title}</h1>
+                <section>
+                    <h2>
+                        <Languages />
+                        {t("Language", "Язык", "Мова")}
+                    </h2>
+                    {language}
+                </section>
+                <section>
+                    <h2>
+                        <Database />
+                        {t("Library", "Библиотека", "Бібліотека")}
+                    </h2>
+                    <Stack>
+                        <p>
+                            {path ||
+                                t(
+                                    "Demo · changes are temporary",
+                                    "Демо без сохранения",
+                                    "Демо без збереження",
+                                )}
+                        </p>
+                        {desktop && actions}
+                    </Stack>
+                </section>
+                <section>
+                    <h2>
+                        <Tags />
+                        {t("Statuses", "Статусы", "Статуси")}
+                    </h2>
+                    <StatusEditor {...opts} />
+                </section>
+                <section>
+                    <h2>
+                        <Archive />
+                        {t("Backups", "Резервные копии", "Резервні копії")}
+                    </h2>
+                    {desktop ? (
+                        <Backup t={t} disabled={locked} connected={connected} />
+                    ) : (
+                        <p>
+                            {t(
+                                "Available in the desktop app.",
+                                "Доступно в приложении для macOS.",
+                                "Доступно в застосунку для macOS.",
+                            )}
+                        </p>
+                    )}
+                </section>
+            </main>
+        </ScrollArea>
+    );
+}

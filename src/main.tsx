@@ -1,6 +1,5 @@
 import {
     Button,
-    ColorInput,
     Group,
     MantineProvider,
     Modal,
@@ -8,7 +7,6 @@ import {
     SegmentedControl,
     Select,
     Stack,
-    Switch,
     TextInput,
 } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
@@ -25,7 +23,6 @@ import {
     List,
     Microchip,
     Notebook,
-    Palette,
     PanelRight,
     PawPrint,
     PenLine,
@@ -44,7 +41,15 @@ import { Backup, useSchedule } from "./Backup";
 import { blank, categories, demo, duplicatePart, fields, matches, type Part } from "./catalog";
 import { Editor } from "./Editor";
 import { Exchange } from "./Exchange";
-import { applyMovement, categoryLabel, categoryPaths, type Entry, localFields } from "./ledger";
+import {
+    applyMovement,
+    categoryLabel,
+    categoryPaths,
+    type Entry,
+    localFields,
+    statusOptions,
+} from "./ledger";
+import { Appearance, EmptyPanel, PreferencesPage } from "./Preferences";
 import { defaults, displayValue, fieldRule, inheritedRules } from "./specs";
 import {
     desktop,
@@ -59,7 +64,6 @@ import {
 import { Photo, theme, Tool, type Translate, translate } from "./ui";
 import { Workspace } from "./Workspace";
 
-const paletteIcon = <Palette size={16} />;
 const plusIcon = <Plus size={17} />;
 const searchIcon = <Search size={17} />;
 const editIcon = <PenLine size={16} />;
@@ -68,7 +72,7 @@ const languages = [
     { label: "Русский", value: "ru" },
     { label: "Українська", value: "uk" },
 ];
-const swatches = ["#ffad0a", "#3483fa", "#de4238", "#ffdb22", "#009988", "#865de1"];
+
 const options = [
     categories,
     ["Standard", "Archived"],
@@ -113,10 +117,6 @@ function App({
     const [entries, setEntries] = useState<Entry[]>(library?.entries ?? []);
     const [page, navigate] = useState(1);
     const [editing, markEditing] = useState(false);
-    const go = React.useCallback(
-        (event: React.MouseEvent<HTMLButtonElement>) => navigate(Number(event.currentTarget.value)),
-        [],
-    );
     const [parts, setParts] = useState(library?.parts ?? demo);
     const refreshCatalog = React.useCallback((data: Library) => {
         setEntries(data.entries);
@@ -135,7 +135,17 @@ function App({
     const choices = React.useMemo(
         () =>
             options.map((opts, i) =>
-                (i === 0 ? names : opts).map((value) => ({
+                (i === 0
+                    ? names
+                    : i === 1
+                      ? Array.from(
+                            new Set([
+                                ...statusOptions(entries, "components"),
+                                ...parts.map((p) => p.status).filter(Boolean),
+                            ]),
+                        )
+                      : opts
+                ).map((value) => ({
                     value,
                     label:
                         i === 0
@@ -144,7 +154,7 @@ function App({
                             : translate(t, value),
                 })),
             ),
-        [t, names, connected, paths],
+        [t, names, connected, paths, entries, parts],
     );
     const tr = (s: string) => translate(t, s);
 
@@ -152,12 +162,13 @@ function App({
     const [q, search] = useState("");
     const [filters, filter] = useState(["", "", "", ""]);
     const [fav, star] = useState(false);
-    const [settings, show] = useState(false);
+    const [generation, restart] = useState(0);
+    const [pendingPage, requestPage] = useState<number | null>(null);
     const [draft, edit] = useState<Part | null>(null);
     useEffect(() => {
         let active = true;
         const refresh = () => {
-            if (!connected || busy || draft || editing || settings) {
+            if (!connected || busy || draft || editing) {
                 return;
             }
             void openLibrary()
@@ -179,7 +190,7 @@ function App({
             active = false;
             window.removeEventListener("focus", refresh);
         };
-    }, [connected, path, busy, draft, editing, settings]);
+    }, [connected, path, busy, draft, editing]);
     const input = React.useRef<HTMLInputElement>(null);
     useHotkeys([["mod+k", () => input.current?.focus()]], []);
     const list = React.useMemo(
@@ -206,7 +217,7 @@ function App({
         star(false);
     }, []);
     const title = t("Components", "Компоненты", "Компоненти");
-    const appearance = t("Appearance", "Оформление", "Оформлення");
+    const settingsTitle = t("Settings", "Настройки", "Налаштування");
     const location = t("Location", "Ячейка", "Комірка");
     const stock = t("Stock", "Остаток", "Залишок");
     const category = t("Category", "Категория", "Категорія");
@@ -243,21 +254,28 @@ function App({
         stock,
     ];
     const toggleNav = React.useCallback(() => pref({ compact: !compact }), [compact, pref]);
-    const openSettings = React.useCallback(() => show(true), []);
-    const closeSettings = React.useCallback(() => show(false), []);
-    const setLanguage = React.useCallback((value: string) => pref({ lang: value }), [pref]);
-    const setDark = React.useCallback(
-        (e: React.ChangeEvent<HTMLInputElement>) => pref({ dark: e.currentTarget.checked }),
-        [pref],
-    );
-    const setAccent = React.useCallback(
-        (v: string) => {
-            if (/^#[0-9a-f]{6}$/i.test(v)) {
-                pref({ accent: v });
+    const stay = React.useCallback(() => requestPage(null), []);
+    const leave = React.useCallback(() => {
+        if (pendingPage !== null) {
+            edit(null);
+            markEditing(false);
+            restart((v) => v + 1);
+            navigate(pendingPage);
+            requestPage(null);
+        }
+    }, [pendingPage]);
+    const go = React.useCallback(
+        (event: React.MouseEvent<HTMLButtonElement>) => {
+            const to = Number(event.currentTarget.value);
+            if (draft || editing) {
+                requestPage(to);
+            } else {
+                navigate(to);
             }
         },
-        [pref],
+        [draft, editing],
     );
+    const setLanguage = React.useCallback((value: string) => pref({ lang: value }), [pref]);
     const cancelEdit = React.useCallback(() => edit(null), []);
     const enterDemo = React.useCallback(() => ask(false), []);
     const chooseFolder = React.useCallback(
@@ -274,7 +292,6 @@ function App({
                     reset();
                     select(selected.parts[0]?.id ?? 0);
                     ask(false);
-                    show(false);
                 }
             } catch (e) {
                 fail(String(e));
@@ -371,8 +388,8 @@ function App({
             navigate(2);
             return;
         }
-        edit(blank);
-    }, [names.length]);
+        edit({ ...blank, status: statusOptions(entries, "components")[0] });
+    }, [names.length, entries]);
     const changeQuery = React.useCallback(
         (e: React.ChangeEvent<HTMLInputElement>) => search(e.target.value),
         [],
@@ -411,23 +428,34 @@ function App({
         [parts],
     );
 
-    const actions = (
-        <Stack gap="xs">
-            <Button variant="default" disabled={busy || !!draft || editing} onClick={createLibrary}>
-                {t(
-                    "Create in an empty folder",
-                    "Создать в пустой папке",
-                    "Створити в порожній папці",
-                )}
-            </Button>
-            <Button
-                variant="default"
-                disabled={busy || !!draft || editing}
-                onClick={existingLibrary}
-            >
-                {t("Open existing library", "Открыть библиотеку", "Відкрити бібліотеку")}
-            </Button>
-        </Stack>
+    const actions = React.useMemo(
+        () => (
+            <Stack gap="xs">
+                <Button
+                    variant="default"
+                    disabled={busy || !!draft || editing}
+                    onClick={createLibrary}
+                >
+                    {t(
+                        "Create in an empty folder",
+                        "Создать в пустой папке",
+                        "Створити в порожній папці",
+                    )}
+                </Button>
+                <Button
+                    variant="default"
+                    disabled={busy || !!draft || editing}
+                    onClick={existingLibrary}
+                >
+                    {t("Open existing library", "Открыть библиотеку", "Відкрити бібліотеку")}
+                </Button>
+            </Stack>
+        ),
+        [t, busy, draft, editing, createLibrary, existingLibrary],
+    );
+    const language = React.useMemo(
+        () => <SegmentedControl fullWidth data={languages} value={lang} onChange={setLanguage} />,
+        [lang, setLanguage],
     );
     return (
         <MantineProvider theme={theme(accent)} forceColorScheme={dark ? "dark" : "light"}>
@@ -441,12 +469,7 @@ function App({
                 title="DIYCat"
             >
                 <Stack>
-                    <SegmentedControl
-                        fullWidth
-                        value={lang}
-                        onChange={setLanguage}
-                        data={languages}
-                    />
+                    {language}
                     <b>{t("Local library", "Локальная библиотека", "Локальна бібліотека")}</b>
                     {t(
                         "Choose a folder on this Mac for your catalog and photos.",
@@ -478,7 +501,7 @@ function App({
                 className={"shell" + (compact ? " compact" : "")}
                 lang={lang}
             >
-                <nav>
+                <nav className="sidebar">
                     <div className="brand">
                         <img src="/cat.png" alt="" />
                         <b>DIYCat</b>
@@ -497,9 +520,10 @@ function App({
                     {nav.map((Icon, i) => (
                         <button
                             key={labels[i]}
-                            disabled={editing || !!draft}
+                            disabled={editing && page === 8}
                             value={i}
                             data-on={page === i}
+                            aria-current={page === i ? "page" : undefined}
                             title={labels[i]}
                             aria-label={labels[i]}
                             onClick={go}
@@ -514,48 +538,63 @@ function App({
                             ? t("Local library", "Локальная библиотека", "Локальна бібліотека")
                             : t("Demo · session only", "Демо · до выхода", "Демо · до виходу")}
                     </small>
-                    <button onClick={openSettings} title={appearance} aria-label={appearance}>
+                    <button
+                        value={9}
+                        onClick={go}
+                        data-on={page === 9}
+                        disabled={editing && page === 8}
+                        aria-current={page === 9 ? "page" : undefined}
+                        title={settingsTitle}
+                        aria-label={settingsTitle}
+                    >
                         <Settings size={19} />
-                        <span>{appearance}</span>
+                        <span>{settingsTitle}</span>
                     </button>
+                    <Appearance t={t} dark={dark} accent={accent} pref={pref} />
                 </nav>
-                <Modal opened={settings} onClose={closeSettings} title={appearance} centered>
+                <Modal
+                    opened={pendingPage !== null}
+                    onClose={stay}
+                    centered
+                    title={t("Unsaved draft", "Несохранённый черновик", "Незбережена чернетка")}
+                >
                     <Stack>
-                        <SegmentedControl
-                            fullWidth
-                            value={lang}
-                            onChange={setLanguage}
-                            data={languages}
-                        />
-                        <Switch
-                            label={t("Dark mode", "Тёмная тема", "Темна тема")}
-                            checked={dark}
-                            onChange={setDark}
-                        />
-                        <ColorInput
-                            label={t("Accent color", "Цвет акцента", "Колір акценту")}
-                            defaultValue={accent}
-                            onChange={setAccent}
-
-                            swatches={swatches}
-
-                            leftSection={paletteIcon}
-                        />
-                        {desktop && (
-                            <>
-                                <b>{t("Library", "Библиотека", "Бібліотека")}</b>
-                                <p>{path || t("Demo", "Демо", "Демо")}</p>
-                                {actions}
-                                <Backup
-                                    t={t}
-                                    disabled={busy || !!draft || editing}
-                                    connected={!!connected}
-                                />
-                            </>
-                        )}
+                        <p>
+                            {t(
+                                "Leave the editor and discard this draft?",
+                                "Выйти из редактора и удалить черновик?",
+                                "Вийти з редактора й видалити чернетку?",
+                            )}
+                        </p>
+                        <Group justify="end">
+                            <Button variant="default" onClick={leave}>
+                                {t("Discard draft", "Выйти без сохранения", "Вийти без збереження")}
+                            </Button>
+                            <Button data-autofocus onClick={stay}>
+                                {t(
+                                    "Keep editing",
+                                    "Продолжить редактирование",
+                                    "Продовжити редагування",
+                                )}
+                            </Button>
+                        </Group>
                     </Stack>
                 </Modal>
-                {page === 8 ? (
+                {page === 9 ? (
+                    <PreferencesPage
+                        key={generation}
+                        title={settingsTitle}
+                        t={t}
+                        path={path}
+                        connected={!!connected}
+                        actions={actions}
+                        entries={entries}
+                        save={saveEntry}
+                        editing={markEditing}
+                        language={language}
+                        locked={editing}
+                    />
+                ) : page === 8 ? (
                     <Exchange
                         key={connected}
                         uuid={connected}
@@ -567,6 +606,7 @@ function App({
                     />
                 ) : page !== 1 ? (
                     <Workspace
+                        key={page + "-" + generation}
                         demoMode={!connected}
                         t={t}
                         entries={entries}
@@ -599,92 +639,90 @@ function App({
                                     <h1>
                                         {title} <small>{list.length}</small>
                                     </h1>
-                                    <Button leftSection={plusIcon} onClick={newPart}>
-                                        {names.length
-                                            ? t("Add component", "Добавить", "Додати")
-                                            : t("Categories", "Категории", "Категорії")}
-                                    </Button>
+                                    {parts.length > 0 && (
+                                        <Button leftSection={plusIcon} onClick={newPart}>
+                                            {names.length
+                                                ? t("Add component", "Добавить", "Додати")
+                                                : t("Categories", "Категории", "Категорії")}
+                                        </Button>
+                                    )}
                                 </Group>
-                                <div className="summary">
-                                    {[
-                                        parts.filter((p) => p.active).length,
-                                        parts.filter((p) => p.stock > 0 && p.stock < 5).length,
-                                        parts.filter((p) => !p.stock).length,
-                                    ].map((n, i) => (
-                                        <span key={summaryLabels[i]}>
-                                            {n} {tr(summaryLabels[i]).toLowerCase()}
-                                        </span>
-                                    ))}
-                                </div>
-                                <Group gap="xs" wrap="nowrap">
-                                    <TextInput
-                                        ref={input}
-                                        flex={1}
-                                        leftSection={searchIcon}
-                                        rightSection="⌘K"
-                                        placeholder={t(
-                                            "Search components…",
-                                            "Поиск компонентов…",
-                                            "Пошук компонентів…",
-                                        )}
-                                        value={q}
-                                        onChange={changeQuery}
-                                    />
-                                    <Tool
-                                        icon={PawPrint}
-                                        label={favorite}
-                                        on={fav}
-                                        click={toggleFavorites}
-                                    />
-                                    <Tool
-                                        icon={grid ? List : LayoutGrid}
-                                        label={t("Switch view", "Сменить вид", "Змінити вигляд")}
-                                        click={toggleGrid}
-                                    />
-                                    <Tool
-                                        icon={PanelRight}
-                                        on={!hide}
-                                        label={t("Quick view", "Просмотр", "Перегляд")}
-                                        click={togglePreview}
-                                    />
-                                </Group>
-                                <div className="filters">
-                                    {choices.map((opts, i) => (
-                                        <Select
-                                            key={filterLabels[i]}
-                                            aria-label={filterLabels[i]}
-                                            placeholder={filterLabels[i]}
-                                            clearable
-                                            value={filters[i] || null}
-                                            data={opts}
-                                            onChange={changeFilters[i]}
-                                        />
-                                    ))}
-                                </div>
-                                {!list.length ? (
-                                    <Stack align="center" mt="xl">
-                                        {!names.length
-                                            ? t(
-                                                  "Create a category first",
-                                                  "Сначала создайте категорию",
-                                                  "Спочатку створіть категорію",
-                                              )
-                                            : !parts.length
-                                              ? t(
-                                                    "Add your first component",
-                                                    "Добавьте первый компонент",
-                                                    "Додайте перший компонент",
-                                                )
-                                              : t(
-                                                    "No matches",
-                                                    "Ничего не найдено",
-                                                    "Нічого не знайдено",
+                                {parts.length > 0 && (
+                                    <>
+                                        <div className="summary">
+                                            {[
+                                                parts.filter((p) => p.active).length,
+                                                parts.filter((p) => p.stock > 0 && p.stock < 5)
+                                                    .length,
+                                                parts.filter((p) => !p.stock).length,
+                                            ].map((n, i) => (
+                                                <span key={summaryLabels[i]}>
+                                                    {n} {tr(summaryLabels[i]).toLowerCase()}
+                                                </span>
+                                            ))}
+                                        </div>
+                                        <Group gap="xs" wrap="nowrap">
+                                            <TextInput
+                                                ref={input}
+                                                flex={1}
+                                                leftSection={searchIcon}
+                                                rightSection="⌘K"
+                                                placeholder={t(
+                                                    "Search components…",
+                                                    "Поиск компонентов…",
+                                                    "Пошук компонентів…",
                                                 )}
-                                        <Button
-                                            hidden={!parts.length}
-                                            variant="default"
-                                            onClick={reset}
-                                        >
+                                                value={q}
+                                                onChange={changeQuery}
+                                            />
+                                            <Tool
+                                                icon={PawPrint}
+                                                label={favorite}
+                                                on={fav}
+                                                click={toggleFavorites}
+                                            />
+                                            <Tool
+                                                icon={grid ? List : LayoutGrid}
+                                                label={t(
+                                                    "Switch view",
+                                                    "Сменить вид",
+                                                    "Змінити вигляд",
+                                                )}
+                                                click={toggleGrid}
+                                            />
+                                            <Tool
+                                                icon={PanelRight}
+                                                on={!hide}
+                                                label={t("Quick view", "Просмотр", "Перегляд")}
+                                                click={togglePreview}
+                                            />
+                                        </Group>
+                                        <div className="filters">
+                                            {choices.map((opts, i) => (
+                                                <Select
+                                                    key={filterLabels[i]}
+                                                    aria-label={filterLabels[i]}
+                                                    placeholder={filterLabels[i]}
+                                                    clearable
+                                                    value={filters[i] || null}
+                                                    data={opts}
+                                                    onChange={changeFilters[i]}
+                                                />
+                                            ))}
+                                        </div>
+                                    </>
+                                )}
+                                {!parts.length ? (
+                                    <EmptyPanel
+                                        t={t}
+                                        page={1}
+                                        hasCategory={!!names.length}
+                                        action={newPart}
+                                    />
+                                ) : !list.length ? (
+                                    <Stack align="center" mt="xl">
+                                        {t("No matches", "Ничего не найдено", "Нічого не знайдено")}
+                                        <Button variant="default" onClick={reset}>
                                             {t(
                                                 "Clear filters",
                                                 "Сбросить фильтры",

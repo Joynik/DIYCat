@@ -149,3 +149,14 @@ export function parseList(text: string) {
         ? null
         : items;
 }
+
+export const statusDefaults = {
+    components: ["Standard", "Archived"],
+    projects: ["idea", "planned", "completed", "archived"],
+};
+export type StatusKind = keyof typeof statusDefaults;
+export function statusOptions(entries: Entry[], key: StatusKind, current?: string) {
+    const values = entries.find((e) => e.kind === "reference" && e.name === key)?.fields;
+    const options = values?.length ? values : statusDefaults[key];
+    return current && !options.includes(current) ? [...options, current] : options;
+}
