@@ -1,6 +1,7 @@
 import {
     Accordion,
     Autocomplete,
+    Button,
     Group,
     MultiSelect,
     NumberInput,
@@ -219,13 +220,25 @@ export function Specification({
     );
 }
 type Config = {
+    rename: (from: string, to: string) => boolean;
     lists: { units: string[]; signs: string[]; separators: string[] };
     t: Translate;
     name: string;
     rule: Rule;
     update: (name: string, rule: Rule) => void;
 };
-function Configure({ lists, t, name, rule, update }: Config) {
+function Configure({ lists, t, name, rule, update, rename }: Config) {
+    const [next, setNext] = React.useState(name);
+    const [conflict, fail] = React.useState(false);
+    const changeName = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+        setNext(event.currentTarget.value);
+        fail(false);
+    }, []);
+    const applyName = React.useCallback(() => {
+        if (!rename(name, next.trim())) {
+            fail(true);
+        }
+    }, [rename, name, next]);
     const types = React.useMemo(
         () => Object.entries(kinds).map(([value, title]) => ({ value, label: t(...title) })),
         [t],
@@ -279,6 +292,28 @@ function Configure({ lists, t, name, rule, update }: Config) {
             </Accordion.Control>
             <Accordion.Panel>
                 <Stack>
+                    <Group align="end">
+                        <TextInput
+                            flex={1}
+                            label={t("Field name", "Название поля", "Назва поля")}
+                            value={next}
+                            maxLength={120}
+                            onChange={changeName}
+                            error={
+                                conflict
+                                    ? t("Name already used", "Название занято", "Назва зайнята")
+                                    : undefined
+                            }
+                        />
+                        <Button
+                            type="button"
+                            variant="default"
+                            disabled={!next.trim() || next.trim() === name}
+                            onClick={applyName}
+                        >
+                            {t("Rename", "Переименовать", "Перейменувати")}
+                        </Button>
+                    </Group>
                     <SimpleGrid cols={2}>
                         <Select
                             label={t("Field type", "Тип поля", "Тип поля")}
@@ -467,6 +502,7 @@ function Configure({ lists, t, name, rule, update }: Config) {
     );
 }
 export function Definitions({
+    rename,
     reorder,
     lists,
     t,
@@ -476,6 +512,7 @@ export function Definitions({
 }: {
     t: Translate;
     names: string[];
+    rename: Config["rename"];
     reorder: (names: string[]) => void;
     lists: Config["lists"];
     rules: Rules;
@@ -491,6 +528,7 @@ export function Definitions({
             {names.map((name, index) => (
                 <SortRow rows={fields} index={index} save={move} t={t} key={name}>
                     <Configure
+                        rename={rename}
                         lists={lists}
                         key={name}
                         t={t}

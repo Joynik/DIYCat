@@ -307,6 +307,10 @@ to choose short text, long text, number, range, pair, yes/no, single choice or m
 Enter each choice separately. Set a default or mark the field as required. For a number, you can set
 inclusive lower and upper limits.
 
+After 0.3.0, expand a field, edit **Field name**, choose **Rename** and save the category. This also
+updates component values, units and signs in descendant categories. A conflicting field blocks the
+entire change. Removing a field and adding another does not rename it.
+
 After 0.3.0, drag a field or use the arrows to set its display order. Save the category to apply it.
 
 Add units in the order you want them to appear. The first unit is the default. Changing a unit keeps

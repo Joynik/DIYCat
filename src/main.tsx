@@ -536,7 +536,43 @@ function App({
                 setEntries((old) =>
                     prior ? old.map((row) => (row.id === saved.id ? saved : row)) : [saved, ...old],
                 );
-                if (prior?.kind === "category" && prior.name !== saved.name) {
+                if (prior?.kind === "category" && Object.keys(entry.fieldRenames ?? {}).length) {
+                    const latest = connected ? await openLibrary() : null;
+                    if (latest?.uuid === connected) {
+                        refreshCatalog(latest);
+                    } else if (!connected) {
+                        const rename = (map: Record<string, string>) =>
+                            Object.fromEntries(
+                                Object.entries(map).map(([key, value]) => [
+                                    Object.hasOwn(entry.fieldRenames, key)
+                                        ? entry.fieldRenames[key]
+                                        : key,
+                                    value,
+                                ]),
+                            );
+                        setParts(
+                            adjusted.map((part) => {
+                                if (!paths.get(part.category)?.some((row) => row.id === prior.id)) {
+                                    return part;
+                                }
+                                return {
+                                    ...part,
+                                    category:
+                                        part.category === prior.name ? saved.name : part.category,
+                                    values: rename(part.values),
+                                    units: rename(part.units),
+                                    signBefore: rename(part.signBefore),
+                                    signAfter: rename(part.signAfter),
+                                };
+                            }),
+                        );
+                        setEntries((old) =>
+                            old.map((row) =>
+                                row.id === saved.id ? { ...row, fieldRenames: {} } : row,
+                            ),
+                        );
+                    }
+                } else if (prior?.kind === "category" && prior.name !== saved.name) {
                     setParts(
                         adjusted.map((row) =>
                             row.category === prior.name
@@ -560,7 +596,7 @@ function App({
                 setBusy(false);
             }
         },
-        [connected, entries, parts, definitions, t],
+        [connected, entries, parts, definitions, t, refreshCatalog, paths],
     );
     const savePart = React.useCallback(
         (p: Part) => {

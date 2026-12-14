@@ -34,6 +34,7 @@ export function emptyEntry(kind: Kind) {
         colors: {} as Record<string, string>,
         labels: {} as Record<string, string>,
         categoryOrder: 0,
+        fieldRenames: {} as Record<string, string>,
         id: -1,
         revision: 0,
         name: "",

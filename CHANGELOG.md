@@ -4,6 +4,7 @@
 
 ### Added
 
+- Rename inherited fields while preserving values, units and signs on linked cards.
 - Inspect linked records and photos, reorder specifications and save orders before adding lines.
 - Store a local profile, cache exchange rates and record actual UAH costs alongside foreign prices.
 - Customize status names, colors and receiving stages with a preview of stock changes.

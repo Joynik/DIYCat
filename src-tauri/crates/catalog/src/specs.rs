@@ -207,6 +207,80 @@ pub fn schema(db: &Connection) -> Result<BTreeMap<String, Rules>> {
 }
 
 // Validate only affected categories. Missing required values can be filled on the next card edit.
+pub(super) fn rename_fields(
+    db: &Connection,
+    rows: &BTreeMap<i64, Entry>,
+    entry: &Entry,
+) -> Result<()> {
+    let original = rows
+        .get(&entry.id)
+        .ok_or("Save the category before renaming a field")?;
+    let mut targets = BTreeSet::new();
+    for (old, new) in &entry.field_renames {
+        if !original.fields.contains(old)
+            || !entry.fields.contains(new)
+            || entry.fields.contains(old)
+            || !targets.insert(new)
+        {
+            return Err("Invalid field rename".into());
+        }
+    }
+    let mut updated = rows.clone();
+    updated.insert(entry.id, entry.clone());
+    for category in rows.values() {
+        let path = ledger::lineage(rows, category)?;
+        if !path.iter().any(|e| e.id == entry.id) {
+            continue;
+        }
+        let next = ledger::lineage(&updated, &updated[&category.id])?;
+        for (old, new) in &entry.field_renames {
+            if path.iter().find(|e| e.fields.contains(old)).map(|e| e.id) != Some(entry.id)
+                || path.iter().any(|e| e.fields.contains(new))
+                || next.iter().find(|e| e.fields.contains(new)).map(|e| e.id) != Some(entry.id)
+            {
+                return Err(format!("Conflicting inherited field in {}", category.name).into());
+            }
+        }
+        let mut query = db.prepare("SELECT document FROM components WHERE category=?")?;
+        let documents = query
+            .query_map([&category.name], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for json in documents {
+            let mut card: Part = serde_json::from_str(&json)?;
+            let mut changed = false;
+            for (old, new) in &entry.field_renames {
+                for map in [
+                    &mut card.values,
+                    &mut card.units,
+                    &mut card.sign_before,
+                    &mut card.sign_after,
+                ] {
+                    if map.contains_key(new) {
+                        return Err(format!("{} already contains {new}", card.name).into());
+                    }
+                    if let Some(value) = map.remove(old) {
+                        map.insert(new.clone(), value);
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                card.revision += 1;
+                let document = serde_json::to_string(&card)?;
+                db.execute(
+                    "UPDATE components SET document=?1,revision=?2 WHERE id=?3",
+                    rusqlite::params![document, card.revision, card.id],
+                )?;
+                db.execute(
+                    "INSERT INTO changes(component_id,revision,document) VALUES(?,?,?)",
+                    rusqlite::params![card.id, card.revision, document],
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn check_existing(db: &Connection, previous: &BTreeMap<String, Rules>) -> Result<()> {
     let mut statement = db.prepare("SELECT document FROM components WHERE category=?")?;
     for (category, rules) in schema(db)? {
@@ -327,6 +401,35 @@ impl Library {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn renamed_fields_follow_descendants_without_losing_units_or_signs() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut lib = Library::create(root.path())?;
+        let mut parent=lib.save_entry(serde_json::from_value(json!({"kind":"category","id":-1,"revision":0,"name":"Parent","fields":["V"],"rules":{"V":{"kind":"number","units":["V"],"allowSignBefore":true}}}))?)?;
+        lib.save_entry(serde_json::from_value(json!({"kind":"category","id":-1,"revision":0,"name":"Child","parent":parent.id,"fields":["Current"]}))?)?;
+        lib.save(Part {
+            id: -1,
+            name: "Test".into(),
+            category: "Child".into(),
+            values: BTreeMap::from([("V".into(), "5".into())]),
+            sign_before: BTreeMap::from([("V".into(), "≤".into())]),
+            ..Default::default()
+        })?;
+        let rule = parent.rules.remove("V").unwrap();
+        for name in ["Current", "Voltage"] {
+            let mut next = parent.clone();
+            next.fields = vec![name.into()];
+            next.rules.insert(name.into(), rule.clone());
+            next.field_renames.insert("V".into(), name.into());
+            assert_eq!(lib.save_entry(next).is_ok(), name == "Voltage");
+        }
+        let part = &lib.cards()?[0];
+        assert_eq!(part.values["Voltage"], "5");
+        assert_eq!(part.units["Voltage"], "V");
+        assert_eq!(part.sign_before["Voltage"], "≤");
+        assert_eq!(part.revision, 2);
+        Ok(())
+    }
     #[test]
     fn configurable_range_pair_and_choice_rules() -> Result<()> {
         let range: Rule = serde_json::from_value(

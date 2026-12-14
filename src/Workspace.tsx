@@ -345,6 +345,40 @@ function EntryForm({
         (photos: string[]) => setFieldValue("photos", photos),
         [setFieldValue],
     );
+    const renameField = React.useCallback(
+        (from: string, to: string) => {
+            if (
+                v.fields.some((key) => key.toLowerCase() === to.toLowerCase() && key !== from) ||
+                (initial.fields.includes(to) &&
+                    !v.fields.includes(to) &&
+                    v.fieldRenames?.[to] !== from)
+            ) {
+                return false;
+            }
+            const origin =
+                Object.entries(v.fieldRenames ?? {}).find(([, value]) => value === from)?.[0] ??
+                from;
+            const changes = { ...v.fieldRenames };
+            if (origin === to) {
+                delete changes[origin];
+            } else if (initial.fields.includes(origin)) {
+                Object.defineProperty(changes, origin, {
+                    value: to,
+                    enumerable: true,
+                    configurable: true,
+                });
+            }
+            const rules = { ...v.rules, [to]: fieldRule(v.rules, from) };
+            delete rules[from];
+            form.setValues({
+                rules,
+                fields: v.fields.map((key) => (key === from ? to : key)),
+                fieldRenames: changes,
+            });
+            return true;
+        },
+        [v.fields, v.rules, v.fieldRenames, initial.fields, form],
+    );
     const reorderFields = React.useCallback(
         (names: string[]) => setFieldValue("fields", names),
         [setFieldValue],
@@ -467,7 +501,18 @@ function EntryForm({
                         ? [data.group, data.number, data.date].filter(Boolean).join(" · ") ||
                           t("Order", "Заказ", "Замовлення")
                         : "");
-                if (await save({ ...data, name, rules })) {
+                if (
+                    await save({
+                        ...data,
+                        name,
+                        rules,
+                        fieldRenames: Object.fromEntries(
+                            Object.entries(data.fieldRenames ?? {}).filter(([, target]) =>
+                                data.fields.includes(target),
+                            ),
+                        ),
+                    })
+                ) {
                     done();
                 }
             })}
@@ -591,6 +636,7 @@ function EntryForm({
                 )}
                 {category && v.fields.length > 0 && (
                     <Definitions
+                        rename={renameField}
                         reorder={reorderFields}
                         lists={lists}
                         t={t}

@@ -73,6 +73,8 @@ pub struct Entry {
     pub lines: Vec<Line>,
     #[serde(default)]
     pub fields: Vec<String>,
+    #[serde(default, skip_serializing)]
+    pub field_renames: BTreeMap<String, String>,
     #[serde(default)]
     pub rules: super::specs::Rules,
 }
@@ -319,6 +321,10 @@ impl Library {
             }
             super::specs::validate_entry(&entry)?;
             lineage(&rows, &entry)?;
+            if !entry.field_renames.is_empty() {
+                super::specs::rename_fields(tx, &rows, &entry)?;
+                entry.field_renames.clear();
+            }
             if let Some(old) = rows.get(&entry.id).filter(|old| old.name != entry.name) {
                 if tx.query_row(
                     "SELECT EXISTS(SELECT 1 FROM components WHERE category=?)",
