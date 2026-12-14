@@ -37,7 +37,7 @@ labels.
 In **Settings**, under **Statuses**, select **Components** or **Projects**. Enter one status per
 line. Put the default status first and click **Save**. Existing records keep their status. The
 editor shows the current status even if it is no longer in the list. The component filter includes
-statuses still in use. Purchase statuses retain their stock accounting rules.
+statuses still in use. Only **Received** adds purchased items to stock.
 
 ## Find a component
 
@@ -109,6 +109,26 @@ purchase, enter the rate you actually paid.
 
 Below the original total, DIYCat shows the equivalent at the NBU rates for the displayed date.
 Viewing this comparison preserves the recorded rate.
+
+## Purchase items (after 0.3.0)
+
+Open **Purchases** and choose **Items** to see individual lines across orders. Search by component
+name, model, article, seller, order number or tracking number. Filter by category, store, carrier or
+status. A parent category includes its descendants. Select a row to edit the order. The list keeps
+your filters when you return.
+
+Use **Unit price · UAH** to compare different currencies at their recorded rates. **Original price**
+sorts the numeric amounts in their original currencies. Each row shows quantity, unit price and the
+line total in hryvnias.
+
+1. Open an order and add a component. Set its quantity, currency and price.
+2. Expand **Seller and delivery** to enter the seller, links, carrier and tracking number.
+3. Click **Copy item** when another seller offers the same component. Edit the new line and save.
+4. Mark the order **Received** when it arrives. The library adds the combined quantities once.
+
+In **Settings**, under **Statuses**, open **Purchases**. Enter one pending stage per line with the
+default first. The built-in codes are `ordered` and `in_transit`. DIYCat always supplies
+**Received** separately. Removing a pending stage leaves existing orders unchanged.
 
 ## Back up and move a library
 

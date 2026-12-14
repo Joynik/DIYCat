@@ -20,7 +20,14 @@ import {
 import * as React from "react";
 
 import { Backup } from "./Backup";
-import { emptyEntry, type Entry, parseList, type StatusKind, statusOptions } from "./ledger";
+import {
+    emptyEntry,
+    type Entry,
+    parseList,
+    purchaseStatuses,
+    type StatusKind,
+    statusOptions,
+} from "./ledger";
 import { desktop, type Preferences } from "./storage";
 import { status, type Translate, translate } from "./ui";
 const colors = ["#ffad0a", "#3483fa", "#de4238", "#ffdb22", "#865de1", "#16a481"];
@@ -217,10 +224,15 @@ type Options = {
 function StatusEditor({ t, entries, save, editing }: Options) {
     const [draft, set] = React.useState<Entry | null>(null);
     const [text, update] = React.useState("");
-    const kinds: StatusKind[] = ["components", "projects"];
+    const kinds: StatusKind[] = ["components", "projects", "purchases"];
     const open = React.useCallback(
         (e: React.MouseEvent<HTMLButtonElement>) => {
-            const key = e.currentTarget.value === "projects" ? "projects" : "components";
+            const key =
+                e.currentTarget.value === "projects"
+                    ? "projects"
+                    : e.currentTarget.value === "purchases"
+                      ? "purchases"
+                      : "components";
             const row = entries.find((x) => x.kind === "reference" && x.name === key) ?? {
                 ...emptyEntry("reference"),
                 name: key,
@@ -239,7 +251,16 @@ function StatusEditor({ t, entries, save, editing }: Options) {
         set(null);
         editing(false);
     }, [editing]);
-    const fields = React.useMemo(() => parseList(text), [text]);
+    const fields = React.useMemo(() => {
+        const items = parseList(text);
+        if (
+            draft?.name === "purchases" &&
+            items?.some((x) => ["received", "получено", "отримано"].includes(x.toLowerCase()))
+        ) {
+            return null;
+        }
+        return items;
+    }, [text, draft]);
     const submit = React.useCallback(async () => {
         if (draft && fields?.length && (await save({ ...draft, fields }))) {
             close();
@@ -248,18 +269,28 @@ function StatusEditor({ t, entries, save, editing }: Options) {
     const label = (s: string) =>
         s === "components"
             ? t("Components", "Компоненты", "Компоненти")
-            : t("Projects", "Проекты", "Проєкти");
+            : s === "purchases"
+              ? t("Purchases", "Закупки", "Закупівлі")
+              : t("Projects", "Проекты", "Проєкти");
     return (
         <Stack>
             {draft ? (
                 <>
                     <Textarea
                         label={label(draft.name)}
-                        description={t(
-                            "One status per line. The first is the default for new records.",
-                            "По одному статусу в строке. Первый используется для новых записей.",
-                            "По одному статусу в рядку. Перший використовується для нових записів.",
-                        )}
+                        description={
+                            draft.name === "purchases"
+                                ? t(
+                                      "List pending stages, default first. Received is always available and is the only stage that adds stock.",
+                                      "Этапы до получения, первый по умолчанию. Статус «Получено» добавляется отдельно. Только он пополняет склад.",
+                                      "Етапи до отримання, перший за замовчуванням. Статус «Отримано» додається окремо. Лише він поповнює склад.",
+                                  )
+                                : t(
+                                      "One status per line. The first is the default for new records.",
+                                      "По одному статусу в строке. Первый используется для новых записей.",
+                                      "По одному статусу в рядку. Перший використовується для нових записів.",
+                                  )
+                        }
                         value={text}
                         onChange={change}
                         rows={5}
@@ -287,8 +318,11 @@ function StatusEditor({ t, entries, save, editing }: Options) {
                     <button className="record" key={key} value={key} onClick={open}>
                         <b>{label(key)}</b>
                         <small>
-                            {statusOptions(entries, key)
-                                .map((v) => (key === "projects" ? status(v, t) : translate(t, v)))
+                            {(key === "purchases"
+                                ? purchaseStatuses(entries)
+                                : statusOptions(entries, key)
+                            )
+                                .map((v) => (key !== "components" ? status(v, t) : translate(t, v)))
                                 .join(" · ")}
                         </small>
                         <ChevronRight size={16} />

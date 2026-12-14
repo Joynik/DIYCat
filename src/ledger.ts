@@ -16,6 +16,8 @@ export const emptyLine = {
     currency: "UAH",
     rate: 10000,
     seller: "",
+    sellerUrl: "",
+    lineId: "",
     url: "",
     delivery: "",
     tracking: "",
@@ -73,17 +75,11 @@ export function applyMovement(parts: Part[], prior: Entry | undefined, next: Ent
         return changed;
     });
 }
+export function lineKopecks(row: Line, rates?: Record<string, number>) {
+    return Math.round((row.quantity * row.amount * (rates?.[row.currency] ?? row.rate)) / 10000);
+}
 export function total(entry: Entry, rates?: Record<string, number>) {
-    return (
-        entry.lines.reduce(
-            (sum, row) =>
-                sum +
-                Math.round(
-                    (row.quantity * row.amount * (rates?.[row.currency] ?? row.rate)) / 10000,
-                ),
-            0,
-        ) / 100
-    );
+    return entry.lines.reduce((sum, row) => sum + lineKopecks(row, rates), 0) / 100;
 }
 
 export function categoryPaths(entries: Entry[]) {
@@ -152,6 +148,7 @@ export function parseList(text: string) {
 
 export const statusDefaults = {
     components: ["Standard", "Archived"],
+    purchases: ["ordered", "in_transit"],
     projects: ["idea", "planned", "completed", "archived"],
 };
 export type StatusKind = keyof typeof statusDefaults;
@@ -159,4 +156,13 @@ export function statusOptions(entries: Entry[], key: StatusKind, current?: strin
     const values = entries.find((e) => e.kind === "reference" && e.name === key)?.fields;
     const options = values?.length ? values : statusDefaults[key];
     return current && !options.includes(current) ? [...options, current] : options;
+}
+
+export function purchaseStatuses(entries: Entry[], current?: string) {
+    return Array.from(new Set([...statusOptions(entries, "purchases", current), "received"]));
+}
+export function copyPosition(lines: Line[], index: number) {
+    const next = lines.slice();
+    next.splice(index + 1, 0, { ...lines[index], lineId: crypto.randomUUID() });
+    return next;
 }

@@ -4,6 +4,7 @@ import {
     Group,
     NumberInput,
     ScrollArea,
+    SegmentedControl,
     Select,
     SimpleGrid,
     Stack,
@@ -13,7 +14,7 @@ import {
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { invoke } from "@tauri-apps/api/core";
-import { Plus, Trash2 } from "lucide-react";
+import { Copy, Plus, Trash2 } from "lucide-react";
 import * as React from "react";
 
 import { categories, fields, type Part } from "./catalog";
@@ -21,16 +22,19 @@ import { Gallery } from "./Gallery";
 import {
     categoryLabel,
     categoryPaths,
+    copyPosition,
     emptyEntry,
     emptyLine,
     type Entry,
     type Line,
+    purchaseStatuses,
     reference,
     sections,
     statusOptions,
     total,
 } from "./ledger";
 import { EmptyPanel } from "./Preferences";
+import { PurchaseItems } from "./PurchaseItems";
 import { References } from "./References";
 import { Definitions } from "./Specifications";
 import { fieldRule, issue, type Rule } from "./specs";
@@ -59,6 +63,7 @@ function Position({
     kind,
     t,
     change,
+    copy,
     remove,
 }: {
     entries: Entry[];
@@ -68,6 +73,7 @@ function Position({
     kind: Entry["kind"];
     t: Translate;
     change: (change: Partial<Line>) => void;
+    copy: () => void;
     remove: () => void;
 }) {
     const quantity = React.useCallback(
@@ -121,6 +127,13 @@ function Position({
                     value={row.quantity}
                     onChange={quantity}
                 />
+                {kind === "purchase" && (
+                    <Tool
+                        icon={Copy}
+                        label={t("Copy item", "Копировать позицию", "Копіювати позицію")}
+                        click={copy}
+                    />
+                )}
                 <Tool icon={Trash2} label={t("Remove", "Убрать", "Прибрати")} click={remove} />
             </Group>
             {kind === "purchase" && (
@@ -164,6 +177,16 @@ function Position({
                                 name="seller"
                                 value={row.seller}
                                 onChange={changeSeller}
+                            />
+                            <TextInput
+                                name="sellerUrl"
+                                label={t(
+                                    "Seller URL",
+                                    "Ссылка на продавца",
+                                    "Посилання на продавця",
+                                )}
+                                value={row.sellerUrl}
+                                onChange={text}
                             />
                             <TextInput
                                 label={t("Product URL", "Ссылка", "Посилання")}
@@ -264,7 +287,7 @@ function EntryForm({
             if (value !== null) {
                 setFieldValue("lines", (old) => [
                     ...old,
-                    { ...emptyLine, component: Number(value) },
+                    { ...emptyLine, lineId: crypto.randomUUID(), component: Number(value) },
                 ]);
             }
         },
@@ -295,17 +318,14 @@ function EntryForm({
     );
     const controls = React.useMemo(
         () =>
-            v.lines.map(({ component }) => ({
+            v.lines.map((_, index) => ({
+                copy: () => setFieldValue("lines", (old) => copyPosition(old, index)),
                 change: (patch: Partial<Line>) =>
                     setFieldValue("lines", (old) =>
-                        old.map((line) =>
-                            line.component === component ? Object.assign({}, line, patch) : line,
-                        ),
+                        old.map((line, i) => (i === index ? Object.assign({}, line, patch) : line)),
                     ),
                 remove: () =>
-                    setFieldValue("lines", (old) =>
-                        old.filter((line) => line.component !== component),
-                    ),
+                    setFieldValue("lines", (old) => old.filter((_line, i) => i !== index)),
             })),
         [v.lines, setFieldValue],
     );
@@ -325,9 +345,10 @@ function EntryForm({
     );
     const choices = React.useMemo(
         () =>
-            (purchase ? ["ordered", "received"] : statusOptions(entries, "projects", v.status)).map(
-                (value) => ({ label: status(value, t), value }),
-            ),
+            (purchase
+                ? purchaseStatuses(entries, v.status)
+                : statusOptions(entries, "projects", v.status)
+            ).map((value) => ({ label: status(value, t), value })),
         [purchase, t, entries, v.status],
     );
     return (
@@ -471,7 +492,7 @@ function EntryForm({
                                 <Position
                                     entries={entries}
                                     rates={rates}
-                                    key={part.id}
+                                    key={line.lineId || part.id}
                                     row={line}
                                     part={part}
                                     kind={kind}
@@ -530,6 +551,16 @@ export function Workspace({
 }: Props) {
     const [draft, setDraft] = React.useState<Entry | null>(null);
     const kind = sections[page];
+    const [view, setView] = React.useState("orders");
+    const purchaseTabs = React.useMemo(
+        () => [
+            { value: "orders", label: t("Orders", "Заказы", "Замовлення") },
+            { value: "items", label: t("Items", "Позиции", "Позиції") },
+        ],
+        [t],
+    );
+    const items = kind === "purchase" && view === "items";
+
     const begin = React.useCallback(
         (entry: Entry) => {
             setDraft(entry);
@@ -545,6 +576,9 @@ export function Workspace({
         const entry = emptyEntry(kind);
         if (kind === "project") {
             entry.status = statusOptions(entries, "projects")[0];
+        }
+        if (kind === "purchase") {
+            entry.status = statusOptions(entries, "purchases")[0];
         }
         begin(entry);
     }, [begin, kind, entries]);
@@ -603,6 +637,9 @@ export function Workspace({
                                 </Button>
                             )}
                         </Group>
+                        {kind === "purchase" && !!rows.length && (
+                            <SegmentedControl data={purchaseTabs} value={view} onChange={setView} />
+                        )}
                         {page === 0 && (
                             <>
                                 <div className="summary">
@@ -644,57 +681,63 @@ export function Workspace({
                                     <strong>{parts.filter((p) => p.category === c).length}</strong>
                                 </section>
                             ))}
-                        {rows.map((e) => (
-                            <button key={e.id} value={e.id} className="record" onClick={open}>
-                                <div>
-                                    {e.kind === "project" && e.photos.length > 0 && (
-                                        <Picture
-                                            src={e.photos[0]}
-                                            width={64}
-                                            height={64}
-                                            alt={e.name}
-                                        />
-                                    )}
-                                    <b>
-                                        {kind === "category"
-                                            ? categoryLabel(paths.get(e.name))
-                                            : e.name}
-                                    </b>
-                                    <small>
-                                        {[
-                                            e.group,
-                                            e.number,
-                                            e.kind === "category" ? "" : e.date,
-                                            status(e.status, t),
-                                            entries.find((project) => project.id === e.project)
-                                                ?.name,
-                                        ]
-                                            .filter(Boolean)
-                                            .join(" · ")}
-                                    </small>
-                                    {e.lines.map((line) => (
-                                        <div key={line.component}>
-                                            {parts.find((p) => p.id === line.component)?.name} ×{" "}
-                                            {line.quantity}
-                                        </div>
-                                    ))}
-                                    {e.fields.join(" · ")}
-                                    <p>{e.notes}</p>
-                                </div>
-                                <strong>
-                                    {kind === "purchase"
-                                        ? total(e).toFixed(2) + " ₴"
-                                        : kind === "category"
-                                          ? parts.filter((p) =>
-                                                paths
-                                                    .get(p.category)
-                                                    ?.some((row) => row.id === e.id),
-                                            ).length
-                                          : "›"}
-                                </strong>
-                            </button>
-                        ))}
+                        {!items &&
+                            rows.map((e) => (
+                                <button key={e.id} value={e.id} className="record" onClick={open}>
+                                    <div>
+                                        {e.kind === "project" && e.photos.length > 0 && (
+                                            <Picture
+                                                src={e.photos[0]}
+                                                width={64}
+                                                height={64}
+                                                alt={e.name}
+                                            />
+                                        )}
+                                        <b>
+                                            {kind === "category"
+                                                ? categoryLabel(paths.get(e.name))
+                                                : e.name}
+                                        </b>
+                                        <small>
+                                            {[
+                                                e.group,
+                                                e.number,
+                                                e.kind === "category" ? "" : e.date,
+                                                status(e.status, t),
+                                                entries.find((project) => project.id === e.project)
+                                                    ?.name,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(" · ")}
+                                        </small>
+                                        {e.lines.map((line) => (
+                                            <div key={line.lineId || line.component}>
+                                                {parts.find((p) => p.id === line.component)?.name} ×{" "}
+                                                {line.quantity}
+                                            </div>
+                                        ))}
+                                        {e.fields.join(" · ")}
+                                        <p>{e.notes}</p>
+                                    </div>
+                                    <strong>
+                                        {kind === "purchase"
+                                            ? total(e).toFixed(2) + " ₴"
+                                            : kind === "category"
+                                              ? parts.filter((p) =>
+                                                    paths
+                                                        .get(p.category)
+                                                        ?.some((row) => row.id === e.id),
+                                                ).length
+                                              : "›"}
+                                    </strong>
+                                </button>
+                            ))}
                     </Stack>
+                )}
+                {kind === "purchase" && rows.length > 0 && (
+                    <div hidden={!items || !!draft} className="itemList">
+                        <PurchaseItems entries={entries} parts={parts} t={t} open={open} />
+                    </div>
                 )}
             </main>
         </ScrollArea>

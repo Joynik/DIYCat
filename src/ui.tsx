@@ -160,6 +160,7 @@ export function translate(t: Translate, key: string) {
 }
 
 const states: Record<string, [string, string, string]> = {
+    in_transit: ["In transit", "В пути", "У дорозі"],
     ordered: ["Ordered", "Заказано", "Замовлено"],
     received: ["Received", "Получено", "Отримано"],
     idea: ["Idea", "Идея", "Ідея"],

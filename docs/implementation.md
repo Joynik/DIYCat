@@ -140,3 +140,11 @@ Imported records retain their slug. Native records use a stable identifier deriv
 UUID and row ID. A duplicate component starts with an empty slug. Category activation is preserved
 as metadata for CSV exchange. The desktop exports parent categories first and writes new files via a
 temporary file in the selected directory without replacing existing files.
+
+### Purchase lines
+
+Each purchase document preserves individual line IDs, prices, exchange rates, links and delivery
+details. Identical components may appear on multiple purchase lines. The SQLite positions table
+aggregates quantities by order and component within the existing save transaction. Replacing the
+previous positions prevents repeated saves from increasing stock twice. Project and expense lines
+still require unique components. Only the reserved status code `received` posts a receipt.

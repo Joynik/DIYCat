@@ -682,3 +682,26 @@ dd {
     outline: 2px solid var(--mantine-color-text);
     outline-offset: 2px;
 }
+
+.itemList {
+    margin-top: var(--gap);
+}
+.purchaseLine {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.35fr) minmax(140px, auto);
+}
+.purchaseLine > span:last-child {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.itemList .filters {
+    margin: 0;
+}
+@media (max-width: 720px) {
+    .purchaseLine {
+        grid-template-columns: auto 1fr;
+    }
+    .purchaseLine > span:last-child {
+        text-align: left;
+    }
+}

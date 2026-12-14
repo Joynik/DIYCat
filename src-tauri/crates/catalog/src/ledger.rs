@@ -25,6 +25,8 @@ pub struct Line {
     pub rate: i64,
     pub seller: String,
     pub url: String,
+    pub seller_url: String,
+    pub line_id: String,
     pub delivery: String,
     pub tracking: String,
 }
@@ -165,7 +167,14 @@ impl Library {
         }
         let movement = match entry.kind {
             Purchase if entry.status == "received" => 1,
-            Purchase if entry.status == "ordered" => 0,
+            Purchase if matches!(entry.status.as_str(),"ordered"|"in_transit")=>0,
+            Purchase if tx.query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM entries e, json_each(e.document,'$.fields') f
+                    WHERE e.kind='reference' AND json_extract(e.document,'$.name')='purchases' AND f.value=?1
+                    UNION ALL
+                    SELECT 1 FROM entries WHERE kind='purchase' AND id=?2 AND json_extract(document,'$.status')=?1
+                )",params![entry.status,entry.id],|r| r.get::<_,bool>(0))? => 0,
             Purchase => return Err("Invalid purchase status".into()),
             Expense => -1,
             _ => 0,
@@ -233,13 +242,26 @@ impl Library {
                     | "units"
                     | "signs"
                     | "separators"
+                    | "purchases"
                     | "projects"
                     | "components"
             ) {
                 return Err("Unknown reference list".into());
             }
-            if matches!(entry.name.as_str(), "projects" | "components") && entry.fields.is_empty() {
+            if matches!(entry.name.as_str(), "purchases" | "projects" | "components")
+                && entry.fields.is_empty()
+            {
                 return Err("Add a status".into());
+            }
+            if entry.name == "purchases"
+                && entry.fields.iter().any(|v| {
+                    matches!(
+                        v.to_lowercase().as_str(),
+                        "received" | "получено" | "отримано"
+                    )
+                })
+            {
+                return Err("Received is a reserved status".into());
             }
             if entry.fields.iter().any(|v| {
                 v.is_empty()
@@ -273,7 +295,7 @@ impl Library {
         tx.execute("DELETE FROM positions WHERE entry_id=?", [entry.id])?;
         let mut seen = BTreeSet::new();
         for line in &entry.lines {
-            if !seen.insert(line.component) {
+            if entry.kind != Purchase && !seen.insert(line.component) {
                 return Err("Duplicate component".into());
             }
             if line.quantity < 1
@@ -290,7 +312,9 @@ impl Library {
                 return Err("Invalid currency or rate".into());
             }
             tx.execute(
-                "INSERT INTO positions VALUES(?,?,?,?)",
+                // The document retains individual sellers and prices. Stock uses one row per component.
+                "INSERT INTO positions VALUES(?,?,?,?) ON CONFLICT(entry_id,component_id)
+                 DO UPDATE SET quantity=positions.quantity+excluded.quantity",
                 params![entry.id, line.component, line.quantity, movement],
             )?;
         }
@@ -369,6 +393,56 @@ mod tests {
             ..child
         })?;
         assert_eq!(lib.category_fields()?["Leaf"], ["B", "A", "C"]);
+        Ok(())
+    }
+    #[test]
+    fn purchase_copies_preserve_prices_and_post_combined_quantity_once() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut lib = Library::create(tmp.path())?;
+        let part = lib.save(Part {
+            id: -1,
+            name: "Demo".into(),
+            category: "Test".into(),
+            ..Default::default()
+        })?;
+        let mut order: Entry = serde_json::from_value(
+            serde_json::json!({"kind":"purchase","id":-1,"name":"Test","revision":0,"status":"Packed","lines":[{"component":part.id,"quantity":2,"amount":50,"currency":"UAH","rate":10000}]}),
+        )?;
+        assert!(lib.save_entry(order.clone()).is_err());
+        let mut list: Entry = serde_json::from_value(
+            serde_json::json!({"id":-1,"name":"purchases","kind":"reference","revision":0,"fields":["Received"]}),
+        )?;
+        assert!(lib.save_entry(list.clone()).is_err());
+        list.fields = vec!["Packed".into()];
+        let mut list = lib.save_entry(list)?;
+        order.lines.push(Line {
+            quantity: 3,
+            amount: 70,
+            seller_url: "https://example.com".into(),
+            ..order.lines[0].clone()
+        });
+        order = lib.save_entry(order)?;
+        list.fields = vec!["Shipped".into()];
+        lib.save_entry(list)?;
+        order = lib.save_entry(order)?;
+        order.status = "in_transit".into();
+        order = lib.save_entry(order)?;
+        assert_eq!(lib.cards()?[0].stock, 0);
+        order.status = "received".into();
+        order = lib.save_entry(order)?;
+        assert_eq!(lib.cards()?[0].stock, 5);
+        order = lib.save_entry(order)?;
+        assert_eq!(lib.cards()?[0].stock, 5);
+        let stored = lib
+            .entries()?
+            .into_iter()
+            .find(|e| e.id == order.id)
+            .unwrap();
+        assert_eq!(stored.lines[1].amount, 70);
+        assert_eq!(stored.lines[1].seller_url, "https://example.com");
+        order.lines.remove(0);
+        lib.save_entry(order)?;
+        assert_eq!(lib.cards()?[0].stock, 3);
         Ok(())
     }
     #[test]
