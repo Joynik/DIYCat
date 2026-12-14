@@ -2,6 +2,7 @@
 pub mod archive;
 pub mod exchange;
 mod ledger;
+mod legacy;
 mod media;
 pub use media::MediaReport;
 pub mod specs;
@@ -16,6 +17,27 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+
+// Use SQLite time and stored creation dates, never client-provided timestamps.
+fn timestamps(
+    db: &Connection,
+    component: bool,
+    id: i64,
+    revision: i64,
+) -> Result<(Option<i64>, Option<i64>)> {
+    let now: i64 = db.query_row("SELECT unixepoch()", [], |r| r.get(0))?;
+    let created = if revision == 0 {
+        Some(now)
+    } else {
+        let query = if component {
+            "SELECT coalesce(json_extract(document,'$.createdAt'),(SELECT unixepoch(saved_at) FROM changes WHERE component_id=?1 AND revision=1)) FROM components WHERE id=?1"
+        } else {
+            "SELECT json_extract(document,'$.createdAt') FROM entries WHERE id=?"
+        };
+        db.query_row(query, [id], |r| r.get(0))?
+    };
+    Ok((created, Some(now)))
+}
 
 fn validate_slug(db: &Connection, slug: &str, id: i64, kind: &str) -> Result<()> {
     if slug.is_empty() {
@@ -51,6 +73,10 @@ const FOLDERS: [&str; 4] = ["images", "attachments", "datasheets", "thumbnails"]
 pub struct Part {
     pub id: i64,
     pub revision: i64,
+    #[serde(default)]
+    pub created_at: Option<i64>,
+    #[serde(default)]
+    pub updated_at: Option<i64>,
     #[serde(default)]
     pub slug: String,
     pub name: String,
@@ -267,6 +293,7 @@ impl Library {
             return Err("Stock is read-only or has changed".into());
         }
         part.stock = 0;
+        (part.created_at, part.updated_at) = timestamps(tx, true, part.id, part.revision)?;
         part.revision += 1;
         let images = root.join("images");
 

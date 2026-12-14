@@ -28,6 +28,7 @@ export function Exchange({
     refresh,
     editing,
     selected,
+    initialMode = "products",
 }: {
     uuid: string;
     parts: Part[];
@@ -35,8 +36,9 @@ export function Exchange({
     refresh: (data: Library) => void;
     editing: (active: boolean) => void;
     selected?: number;
+    initialMode?: "products" | "card";
 }) {
-    const [mode, setMode] = React.useState("products");
+    const [mode, setMode] = React.useState<string>(initialMode);
     const [id, setId] = React.useState(selected ? String(selected) : null);
     const [preview, setPreview] = React.useState<Preview | null>(null);
     const [source, setSource] = React.useState("");

@@ -221,6 +221,24 @@ async fn move_category(
 }
 
 #[tauri::command]
+async fn save_notes(
+    app: tauri::AppHandle,
+    uuid: String,
+    notes: Vec<diycat_core::Entry>,
+) -> std::result::Result<Value, String> {
+    background("save_notes", move || {
+        let file = config(&app)?;
+        let _guard = backup::lock(&file)?;
+        let (_, mut library) = current(&file)?.ok_or("Library unavailable")?;
+        if library.uuid()? != uuid {
+            return Err("Library changed".into());
+        }
+        Ok(json!(library.save_notes(notes)?))
+    })
+    .await
+}
+
+#[tauri::command]
 async fn reorder_notes(
     app: tauri::AppHandle,
     uuid: String,
@@ -334,6 +352,7 @@ fn main() {
             save_entry,
             remove_record,
             reorder_notes,
+            save_notes,
             open_link,
             inspect_media,
             move_category,

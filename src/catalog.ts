@@ -6,6 +6,8 @@ export const bins = Array.from(
 );
 export const blank = {
     id: -1,
+    createdAt: null as number | null,
+    updatedAt: null as number | null,
     revision: 0,
     slug: "",
     name: "",
@@ -39,6 +41,8 @@ export type Part = typeof blank;
 export function duplicatePart(source: Part): Part {
     return {
         ...source,
+        createdAt: null,
+        updatedAt: null,
         id: -1,
         revision: 0,
         slug: "",

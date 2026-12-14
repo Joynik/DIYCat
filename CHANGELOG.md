@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Open CSV exchange from a card and export legacy labels and value hints for spreadsheets.
+- Record creation and update times and show the last update in project details.
+- Edit project components and photos from details and save several notes together.
+- Preview and confirm mapped standalone Purchase receipts in the CLI with duplicate protection.
+
 ## 0.4.0 — 2026-12-14
 
 ### Added

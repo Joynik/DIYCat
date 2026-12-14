@@ -38,6 +38,10 @@ pub struct Entry {
     pub id: i64,
     pub revision: i64,
     #[serde(default)]
+    pub created_at: Option<i64>,
+    #[serde(default)]
+    pub updated_at: Option<i64>,
+    #[serde(default)]
     pub slug: String,
     #[serde(default)]
     pub inactive: bool,
@@ -237,6 +241,22 @@ impl Library {
         tx.commit()?;
         Ok(())
     }
+    pub fn save_notes(&mut self, notes: Vec<Entry>) -> Result<Vec<Entry>> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut imports = super::photos::Imports::default();
+        let mut saved = Vec::new();
+        let mut seen = BTreeSet::new();
+        for note in notes {
+            if note.kind != Kind::Note || (note.id != -1 && !seen.insert(note.id)) {
+                return Err("Invalid or duplicate note".into());
+            }
+            saved.push(Self::write_entry(&tx, &self.root, note, &mut imports)?);
+        }
+        tx.commit()?;
+        Ok(saved)
+    }
     pub fn save_entry(&mut self, entry: Entry) -> Result<Entry> {
         let tx = self
             .db
@@ -342,7 +362,7 @@ impl Library {
                     return Err("Another category already uses this name.".into());
                 }
                 tx.execute("UPDATE components SET category=?1, revision=revision+1,
-                    document=json_set(document,'$.category',?1,'$.revision',revision+1) WHERE category=?2",params![entry.name,old.name])?;
+                    document=json_set(document,'$.updatedAt',unixepoch(),'$.category',?1,'$.revision',revision+1) WHERE category=?2",params![entry.name,old.name])?;
                 tx.execute("INSERT INTO changes(component_id,revision,document) SELECT id,revision,document FROM components WHERE category=?",[&entry.name])?;
             }
         }
@@ -423,6 +443,8 @@ impl Library {
         let previous = (entry.kind == Category)
             .then(|| super::specs::schema(tx))
             .transpose()?;
+        (entry.created_at, entry.updated_at) =
+            super::timestamps(tx, false, entry.id, entry.revision)?;
         entry.revision += 1;
         tx.execute("INSERT INTO entries VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,document=excluded.document",params![entry.id,entry.revision,kind,serde_json::to_string(&entry)?])?;
         if let Some(previous) = previous {
@@ -604,6 +626,34 @@ mod tests {
         let mut edit = rows[&a].clone();
         edit.category_order = 0;
         assert_eq!(lib.save_entry(edit)?.category_order, 2);
+        Ok(())
+    }
+    #[test]
+    fn batch_notes_roll_back_and_timestamps_are_authoritative() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut lib = Library::create(dir.path())?;
+        let note: Entry = serde_json::from_value(
+            serde_json::json!({"id":-1,"revision":0,"kind":"note","name":"one","createdAt":1}),
+        )?;
+        let mut pair = lib.save_notes(vec![
+            note.clone(),
+            Entry {
+                name: "two".into(),
+                ..note
+            },
+        ])?;
+        let created = pair[0].created_at.unwrap();
+        assert!(created > 1);
+        pair[0].created_at = Some(1);
+        pair[0].notes = "new".into();
+        pair[1].revision = 0;
+        assert!(lib.save_notes(pair.clone()).is_err());
+        assert!(lib.entries()?.iter().all(|e| e.revision == 1));
+        pair[1].revision = 1;
+        let saved = lib.save_notes(pair)?;
+        assert_eq!(saved[0].created_at, Some(created));
+        assert!(saved[0].updated_at.unwrap() >= created);
+        assert_eq!(saved[0].notes, "new");
         Ok(())
     }
     #[test]

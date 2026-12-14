@@ -80,6 +80,20 @@ fn distinct(items: &[String]) -> bool {
         .all(|s| !s.trim().is_empty() && s.trim() == s && seen.insert(s))
 }
 impl Rule {
+    pub(crate) fn csv_hints(&self, units: bool) -> Vec<String> {
+        use FieldKind::*;
+        if units {
+            return self.units.clone();
+        }
+        match self.kind {
+            Radio | Checkbox => self.options.clone(),
+            Boolean => vec!["true".into(), "false".into()],
+            Range => vec!["число...число".into()],
+            Pair => vec!["числоxчисло".into()],
+            Number => vec!["число".into()],
+            _ => vec![],
+        }
+    }
     fn check(&self) -> Result<()> {
         use FieldKind::*;
         if (self.kind != Number && (self.allow_sign_before || self.allow_sign_after))
@@ -265,6 +279,7 @@ pub(super) fn rename_fields(
                 }
             }
             if changed {
+                card.updated_at = Some(db.query_row("SELECT unixepoch()", [], |r| r.get(0))?);
                 card.revision += 1;
                 let document = serde_json::to_string(&card)?;
                 db.execute(

@@ -406,3 +406,19 @@ favorites and images stay local. Use a library backup to preserve them.
   descriptive fields, dimensions and specifications. A blank specification cell clears that value if
   allowed. Omitted columns stay unchanged. Category, location, status, activity, interfaces, power,
   compatibility and store link stay unchanged.
+
+## Card exchange and quick project edits (after 0.4.0)
+
+In a connected library, select a component and choose **Card CSV** in Quick view. Check the selected
+component before previewing an import or export. Keep the technical header and both helper rows in
+an exported spreadsheet. The second row contains legacy Russian labels. The third lists allowed
+values, formats and units. Options can span several categories. The target category controls
+validation. Category exports keep their existing format.
+
+Open **View details** on a project to see its last update. Choose **Edit components and photos** to
+add components, adjust quantities and manage photos. Save to return to the project details. An older
+project shows its update date after its next save.
+
+In **Notes**, choose **Edit notes** to change several titles and texts. Use **New note** to append
+another draft. **Save all** writes only new and modified notes. If a changed note has a conflicting
+revision, the entire batch stays unsaved. Copy your edits before reloading the library.

@@ -27,6 +27,8 @@ export type Line = typeof emptyLine;
 export function emptyEntry(kind: Kind) {
     const today = new Date();
     return {
+        updatedAt: null as number | null,
+        createdAt: null as number | null,
         kind,
         inactive: false,
         slug: "",

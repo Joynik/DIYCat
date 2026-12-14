@@ -81,3 +81,19 @@ Check the inherited schema before editing. For numeric fields with `allowSignBef
 
 Respect `allowSingleValue` and `orderedRange` for ranges and `requireBothValues` for pairs. The
 display flags `showSigns` and `showNoWhenEmpty` do not change the stored values.
+
+## Preview old Purchase records (after 0.4.0)
+
+Use `legacy-purchases` only for the original standalone Django Purchase model. Map each product to
+its desktop component ID first. Exclude order lines, expenses and calculated stock totals. Provide a
+JSON array of up to 5,000 rows. Each price is the unit price in UAH kopecks.
+
+```json
+[{"sourceId":7,"component":12,"purchasedAt":"2024-02-29","quantity":3,"priceMinor":125,"storeUrl":""}]
+```
+
+Run `diycat legacy-purchases --file receipts.json` to preview balances without posting receipts.
+Check the source IDs, local component IDs, prices and balances. Back up the library before applying.
+Only after review, repeat the same command with `--confirm TOKEN` using the preview token. Changes
+to the input or library invalidate the preview. Each row creates one received order. The library
+remembers source IDs even after order deletion and rejects duplicate batches.

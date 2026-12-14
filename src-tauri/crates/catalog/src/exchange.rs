@@ -223,10 +223,64 @@ impl Library {
             for prefix in ["spec:", "spec_unit:", "sign_before:", "sign_after:"] {
                 heads.extend(names.iter().map(|k| format!("{prefix}{k}")))
             }
-            if heads.len().saturating_mul(parts.len()) > 500_000 {
+            if heads.len().saturating_mul(parts.len() + 2) > 500_000 {
                 return Err("Too many CSV cells".into());
             }
             output.write_record(&heads)?;
+            // The first label and the blank cell below it identify both helper rows in Django.
+            let mut labels = vec![
+                "Название",
+                "Слаг",
+                "Полное название",
+                "Модель",
+                "Артикул",
+                "Категория (слаг)",
+                "Производитель",
+                "Ширина, мм",
+                "Длина, мм",
+                "Высота, мм",
+                "Место хранения",
+                "Описание",
+                "Дополнительные характеристики",
+                "Примечание",
+                "Статус",
+                "Активный",
+                "Питание",
+                "Совместимость",
+                "Ссылка",
+                "Интерфейсы",
+            ]
+            .into_iter()
+            .map(String::from)
+            .collect::<Vec<_>>();
+            let mut hints = vec![String::new(); BASE.len()];
+            hints[5] = cats.values().cloned().collect::<Vec<_>>().join("; ");
+            hints[7..10].fill("число".into());
+            hints[14] = self
+                .entries()?
+                .into_iter()
+                .find(|e| e.kind == super::Kind::Reference && e.name == "components")
+                .map_or_else(|| "Standard; Archived".into(), |e| e.fields.join("; "));
+            hints[15] = "true; false".into();
+            let used: BTreeSet<_> = parts.iter().map(|p| &p.category).collect();
+            for prefix in ["", "Единица: ", "Знак до: ", "Знак после: "] {
+                for name in &names {
+                    labels.push(format!("{prefix}{name}"));
+                    let mut options = Vec::new();
+                    if matches!(prefix, "" | "Единица: ") {
+                        for rule in used.iter().filter_map(|cat| schema.get(*cat)?.get(*name)) {
+                            for v in rule.csv_hints(!prefix.is_empty()) {
+                                if !options.contains(&v) {
+                                    options.push(v)
+                                }
+                            }
+                        }
+                    }
+                    hints.push(options.join("; "));
+                }
+            }
+            output.write_record(labels.iter().map(|s| protect(s)))?;
+            output.write_record(hints.iter().map(|s| protect(s)))?;
             for p in &parts {
                 let mut data = serde_json::to_value(p)?;
                 data["slug"] = json!(key(&p.slug, &uuid, p.id));
@@ -374,7 +428,11 @@ fn change<T: Serialize>(line: usize, name: &str, before: Option<&T>, after: &T) 
     let new = serde_json::to_value(after)?;
     let mut values = Row::new();
     for (k, v) in new.as_object().unwrap() {
-        if matches!(k.as_str(), "id" | "revision" | "photos" | "stock") || old.get(k) == Some(v) {
+        if matches!(
+            k.as_str(),
+            "id" | "revision" | "createdAt" | "updatedAt" | "photos" | "stock"
+        ) || old.get(k) == Some(v)
+        {
             continue;
         }
         let from = cell(&old[k]);
@@ -437,26 +495,7 @@ impl Library {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let mut digest = Sha256::new();
-        digest.update(serde_json::to_vec(&(&uuid, scope, text))?);
-        digest.update(super::removal::generation(&tx)?.to_le_bytes());
-        for sql in [
-            "SELECT id,revision FROM entries ORDER BY id",
-            "SELECT id,revision FROM components ORDER BY id",
-        ] {
-            let mut q = tx.prepare(sql)?;
-            digest.update(sql);
-            for pair in q.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))? {
-                let (id, revision) = pair?;
-                digest.update(id.to_le_bytes());
-                digest.update(revision.to_le_bytes());
-            }
-        }
-        let token: String = digest
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let token = preview_token(&tx, &serde_json::to_vec(&(&uuid, scope, text))?)?;
         if confirm.is_some_and(|v| v != token) {
             return Err("Preview expired. Review again.".into());
         }
@@ -605,6 +644,30 @@ impl Library {
     }
 }
 
+pub(super) fn preview_token(tx: &rusqlite::Connection, input: &[u8]) -> Result<String> {
+    let mut digest = Sha256::new();
+    digest.update(input);
+    digest.update(super::removal::generation(tx)?.to_le_bytes());
+    for sql in [
+        "SELECT id,revision FROM entries ORDER BY id",
+        "SELECT id,revision FROM components ORDER BY id",
+    ] {
+        let mut q = tx.prepare(sql)?;
+        digest.update(sql);
+        for pair in q.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))? {
+            let (id, revision) = pair?;
+            digest.update(id.to_le_bytes());
+            digest.update(revision.to_le_bytes());
+        }
+    }
+    let token: String = digest
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    Ok(token)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -694,6 +757,10 @@ mod tests {
         assert_eq!(p.units["Voltage"], "mV");
         assert_eq!(p.notes, "first\nsecond");
         let card = lib.export_csv(Scope::Card(p.id))?.csv.unwrap();
+        assert!(card.contains("Название,Слаг"));
+        assert!(card.contains("A; B"));
+        assert!(card.contains("V; mV"));
+        assert_eq!(read(&card)?.len(), 1);
         assert!(lib.import_csv(Scope::Card(p.id + 1), &card, None).is_err());
         apply(&mut lib, Scope::Card(p.id), &card)?;
         assert_eq!(lib.history(p.id)?.len(), 1);

@@ -58,6 +58,7 @@ const currencies = ["UAH", "USD", "EUR", "CNY"];
 type Props = {
     prefs: Preferences;
     moveCategory: (move: CategoryMove) => void;
+    saveNotes: (notes: Entry[]) => Promise<boolean>;
     reorderNotes: (notes: Entry[]) => void;
     askRemoval: AskRemoval;
     demoMode: boolean;
@@ -286,15 +287,19 @@ function EntryForm({
     rates,
     offline,
     initial,
+    composition = false,
     t,
     parts,
     entries,
     done,
     save,
-}: { initial: Entry; done: () => void; rates: Rates | null; offline: boolean } & Pick<
-    Props,
-    "prefs" | "t" | "parts" | "entries" | "save"
->) {
+}: {
+    composition?: boolean;
+    initial: Entry;
+    done: () => void;
+    rates: Rates | null;
+    offline: boolean;
+} & Pick<Props, "prefs" | "t" | "parts" | "entries" | "save">) {
     const [busy, setBusy] = React.useState(false);
     const lists = React.useMemo(
         () => ({
@@ -542,74 +547,76 @@ function EntryForm({
                         </Button>
                     </Group>
                 </Group>
-                <SimpleGrid cols={2}>
-                    <TextInput
-                        label={t("Name", "Название", "Назва")}
-                        withAsterisk={!purchase}
-                        {...props("name")}
-                    />
-                    {(project || category) && (
-                        <SlugField row={v} records={peers} change={setSlug} t={t} />
-                    )}
-                    {category && parents.length > 0 && (
-                        <Select
-                            searchable
-                            clearable
-                            label={t(
-                                "Parent category",
-                                "Родительская категория",
-                                "Батьківська категорія",
-                            )}
-                            placeholder={t("Top level", "Верхний уровень", "Верхній рівень")}
-                            data={parents}
-                            value={v.parent ? String(v.parent) : null}
-                            onChange={setParent}
-                        />
-                    )}
-                    {(project || purchase) && (
-                        <Select
-                            label={t("Status", "Статус", "Статус")}
-                            data={choices}
-                            allowDeselect={false}
-                            {...props("status")}
-                        />
-                    )}
-                    {expense && (
-                        <Select
-                            searchable
-                            label={t("Project", "Проект", "Проєкт")}
-                            data={projects}
-                            value={v.project ? String(v.project) : null}
-                            error={form.errors.project}
-                            onChange={setProject}
-                        />
-                    )}
-                    {(purchase || project) && (
-                        <Autocomplete
-                            data={reference(entries, purchase ? "stores" : "groups")}
-                            label={
-                                purchase
-                                    ? t("Store", "Магазин", "Магазин")
-                                    : t("Group", "Группа", "Група")
-                            }
-                            {...props("group")}
-                        />
-                    )}
-                    {purchase && (
+                {!composition && (
+                    <SimpleGrid cols={2}>
                         <TextInput
-                            label={t("Order number", "Номер заказа", "Номер замовлення")}
-                            {...props("number")}
+                            label={t("Name", "Название", "Назва")}
+                            withAsterisk={!purchase}
+                            {...props("name")}
                         />
-                    )}
-                    {!category && (
-                        <TextInput
-                            type="date"
-                            label={t("Date", "Дата", "Дата")}
-                            {...props("date")}
-                        />
-                    )}
-                </SimpleGrid>
-                {(category || project) && (
+                        {(project || category) && (
+                            <SlugField row={v} records={peers} change={setSlug} t={t} />
+                        )}
+                        {category && parents.length > 0 && (
+                            <Select
+                                searchable
+                                clearable
+                                label={t(
+                                    "Parent category",
+                                    "Родительская категория",
+                                    "Батьківська категорія",
+                                )}
+                                placeholder={t("Top level", "Верхний уровень", "Верхній рівень")}
+                                data={parents}
+                                value={v.parent ? String(v.parent) : null}
+                                onChange={setParent}
+                            />
+                        )}
+                        {(project || purchase) && (
+                            <Select
+                                label={t("Status", "Статус", "Статус")}
+                                data={choices}
+                                allowDeselect={false}
+                                {...props("status")}
+                            />
+                        )}
+                        {expense && (
+                            <Select
+                                searchable
+                                label={t("Project", "Проект", "Проєкт")}
+                                data={projects}
+                                value={v.project ? String(v.project) : null}
+                                error={form.errors.project}
+                                onChange={setProject}
+                            />
+                        )}
+                        {(purchase || project) && (
+                            <Autocomplete
+                                data={reference(entries, purchase ? "stores" : "groups")}
+                                label={
+                                    purchase
+                                        ? t("Store", "Магазин", "Магазин")
+                                        : t("Group", "Группа", "Група")
+                                }
+                                {...props("group")}
+                            />
+                        )}
+                        {purchase && (
+                            <TextInput
+                                label={t("Order number", "Номер заказа", "Номер замовлення")}
+                                {...props("number")}
+                            />
+                        )}
+                        {!category && (
+                            <TextInput
+                                type="date"
+                                label={t("Date", "Дата", "Дата")}
+                                {...props("date")}
+                            />
+                        )}
+                    </SimpleGrid>
+                )}
+                {!composition && (category || project) && (
                     <Switch
                         checked={!v.inactive}
                         onChange={toggleActive}
@@ -707,11 +714,80 @@ function EntryForm({
                         onChange={setPhotos}
                     />
                 )}
-                <Textarea
-                    label={t("Notes", "Заметки", "Нотатки")}
-                    rows={kind === "note" ? 10 : 3}
-                    {...props("notes")}
-                />
+                {!composition && (
+                    <Textarea
+                        label={t("Notes", "Заметки", "Нотатки")}
+                        rows={kind === "note" ? 10 : 3}
+                        {...props("notes")}
+                    />
+                )}
+            </Stack>
+        </form>
+    );
+}
+
+function NotesForm({
+    rows,
+    saveNotes,
+    done,
+    t,
+}: { rows: Entry[]; done: () => void } & Pick<Props, "saveNotes" | "t">) {
+    const [original] = React.useState(rows);
+    const form = useForm({ initialValues: { notes: original } });
+    const [saving, setSaving] = React.useState(false);
+    const append = React.useCallback(
+        () => form.insertListItem("notes", emptyEntry("note")),
+        [form],
+    );
+    const changes = form.values.notes.filter(
+        (e, i) => e.name !== original[i]?.name || e.notes !== original[i]?.notes,
+    );
+    const valid = changes.length > 0 && changes.every((e) => e.name.trim());
+    return (
+        <form
+            onSubmit={form.onSubmit(async () => {
+                if (saving || !valid) {
+                    return;
+                }
+                setSaving(true);
+                if (await saveNotes(changes)) {
+                    done();
+                    return;
+                }
+                setSaving(false);
+            })}
+        >
+            <Stack>
+                <Group justify="space-between">
+                    <h2>{t("Edit notes", "Редактирование заметок", "Редагування нотаток")}</h2>
+                    <Group>
+                        <Button variant="default" disabled={saving} onClick={done}>
+                            {t("Cancel", "Отмена", "Скасувати")}
+                        </Button>
+                        <Button type="submit" loading={saving} disabled={!valid}>
+                            {t("Save all", "Сохранить все", "Зберегти всі")}
+                        </Button>
+                    </Group>
+                </Group>
+                {form.values.notes.map((e, i) => (
+                    <Stack key={e.id > 0 ? e.id : -i - 1} gap="xs">
+                        <TextInput
+                            required
+                            disabled={saving}
+                            label={t("Name", "Название", "Назва")}
+                            {...form.getInputProps("notes." + i + ".name")}
+                        />
+                        <Textarea
+                            rows={4}
+                            disabled={saving}
+                            label={t("Notes", "Заметки", "Нотатки")}
+                            {...form.getInputProps("notes." + i + ".notes")}
+                        />
+                    </Stack>
+                ))}
+                <Button variant="default" disabled={saving} onClick={append}>
+                    {t("New note", "Новая заметка", "Нова нотатка")}
+                </Button>
             </Stack>
         </form>
     );
@@ -720,6 +796,7 @@ function EntryForm({
 export function Workspace({
     moveCategory,
     prefs,
+    saveNotes,
     reorderNotes,
     askRemoval,
     demoMode,
@@ -732,6 +809,11 @@ export function Workspace({
     navigate,
     editing,
 }: Props) {
+    const [batch, setBatch] = React.useState(false);
+    const editNotes = React.useCallback(() => {
+        setBatch(true);
+        editing(true);
+    }, [editing]);
     const [draft, setDraft] = React.useState<Entry | null>(null);
     const kind = sections[page];
     const [quote, setQuote] = React.useState<Rates | null>(null);
@@ -788,6 +870,7 @@ export function Workspace({
         [editing],
     );
     const done = React.useCallback(() => {
+        setBatch(false);
         setDraft(null);
         editing(false);
     }, [editing]);
@@ -843,6 +926,23 @@ export function Workspace({
                 kind === "project" ||
                 kind === "category"),
     );
+    const renderComposition = React.useCallback(
+        (project: Entry, finish: () => void) => (
+            <EntryForm
+                composition
+                initial={project}
+                done={finish}
+                t={t}
+                entries={entries}
+                parts={parts}
+                prefs={prefs}
+                rates={null}
+                offline={false}
+                save={save}
+            />
+        ),
+        [entries, parts, prefs, save, t],
+    );
     if (kind === "reference") {
         return (
             <References
@@ -858,7 +958,9 @@ export function Workspace({
     return (
         <ScrollArea className="catalogScroll">
             <main className="workspace">
-                {draft ? (
+                {batch ? (
+                    <NotesForm rows={rows} saveNotes={saveNotes} done={done} t={t} />
+                ) : draft ? (
                     <EntryForm
                         prefs={prefs}
                         rates={rates}
@@ -874,6 +976,15 @@ export function Workspace({
                     <Stack gap="lg">
                         <Group justify="space-between">
                             <h1>{labels[page]}</h1>
+                            {kind === "note" && (
+                                <Button variant="default" onClick={editNotes}>
+                                    {t(
+                                        "Edit notes",
+                                        "Редактирование заметок",
+                                        "Редагування нотаток",
+                                    )}
+                                </Button>
+                            )}
                             {kind && (rows.length > 0 || (demoMode && kind === "category")) && (
                                 <Button leftSection={addIcon} onClick={create}>
                                     {t("Add", "Добавить", "Додати")}
@@ -1078,6 +1189,7 @@ export function Workspace({
                                         {e.kind === "project" && (
                                             <Details
                                                 project={e}
+                                                projectEditor={renderComposition}
                                                 parts={parts}
                                                 entries={entries}
                                                 t={t}

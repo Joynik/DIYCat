@@ -14,6 +14,13 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Preview mapped Django Purchase rows. Apply only with the returned token.
+    LegacyPurchases {
+        #[arg(long)]
+        file: Option<PathBuf>,
+        #[arg(long)]
+        confirm: Option<String>,
+    },
     /// Search names, models, makers and article numbers
     Search {
         #[arg(default_value = "")]
@@ -112,7 +119,7 @@ fn write(
         }
         if matches!(
             key.as_str(),
-            "id" | "stock" | "revision" | "photos" | "slug"
+            "id" | "createdAt" | "updatedAt" | "stock" | "revision" | "photos" | "slug"
         ) || doc.get(key).is_none()
         {
             return Err(format!("Unknown or protected field: {key}").into());
@@ -152,6 +159,15 @@ fn write(
 }
 fn execute(file: &Path, command: Command) -> Result<Value> {
     let (id, patch, dry, restore) = match command {
+        Command::LegacyPurchases {
+            file: source,
+            confirm,
+        } => {
+            let rows = input(source)?;
+            let _guard = backup::lock(file)?;
+            let (_, mut lib) = current(file)?.ok_or("Open a library in DIYCat first")?;
+            return lib.legacy_purchases(rows, confirm.as_deref());
+        }
         Command::Create { file, dry_run } => (None, input(file)?, dry_run, None),
         Command::Update { id, file, dry_run } => (Some(id), input(file)?, dry_run, None),
         Command::Restore {

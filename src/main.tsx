@@ -369,12 +369,18 @@ function App({
             requestPage(null);
         }
     }, [pendingPage]);
+    const [cardExchange, setCardExchange] = useState(false);
+    const openCardCsv = React.useCallback(() => {
+        setCardExchange(true);
+        navigate(8);
+    }, []);
     const go = React.useCallback(
         (event: React.MouseEvent<HTMLButtonElement>) => {
             const to = Number(event.currentTarget.value);
             if (draft || editing) {
                 requestPage(to);
             } else {
+                setCardExchange(false);
                 navigate(to);
             }
         },
@@ -476,6 +482,36 @@ function App({
             }
         },
         [busy, connected, path, refreshCatalog],
+    );
+    const saveNotes = React.useCallback(
+        async (notes: Entry[]) => {
+            if (busy) {
+                return false;
+            }
+            setBusy(true);
+            try {
+                let next = entries.reduce((n, e) => Math.max(n, e.id + 1), 1);
+                const saved = connected
+                    ? await invoke<Entry[]>("save_notes", { uuid: connected, notes })
+                    : notes.map((e) => ({
+                          ...e,
+                          name: e.name.trim(),
+                          id: e.id === -1 ? next++ : e.id,
+                          revision: e.revision + 1,
+                      }));
+                const byId = new Map(saved.map((e) => [e.id, e]));
+                const added = saved.filter((_, i) => notes[i].id === -1);
+                added.sort((a, b) => b.id - a.id);
+                setEntries((old) => [...added, ...old.map((e) => byId.get(e.id) ?? e)]);
+                return true;
+            } catch (reason) {
+                fail(String(reason));
+                return false;
+            } finally {
+                setBusy(false);
+            }
+        },
+        [busy, connected, entries],
     );
     const reorderNotes = React.useCallback(
         async (notes: Entry[]) => {
@@ -833,6 +869,7 @@ function App({
                         uuid={connected}
                         parts={parts}
                         t={t}
+                        initialMode={cardExchange ? "card" : "products"}
                         selected={item?.id}
                         editing={markEditing}
                         refresh={refreshCatalog}
@@ -841,6 +878,7 @@ function App({
                     <Workspace
                         prefs={prefs}
                         moveCategory={moveCategory}
+                        saveNotes={saveNotes}
                         reorderNotes={reorderNotes}
                         askRemoval={askRemoval}
                         key={page + "-" + generation}
@@ -1168,6 +1206,11 @@ function App({
                                     >
                                         {t("Edit component", "Редактировать", "Редагувати")}
                                     </Button>
+                                    {connected && (
+                                        <Button variant="default" onClick={openCardCsv}>
+                                            {t("Card CSV", "CSV карточки", "CSV картки")}
+                                        </Button>
+                                    )}
                                 </aside>
                             </ScrollArea>
                         )}

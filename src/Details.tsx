@@ -122,12 +122,14 @@ function Photos({ photos, name }: { photos: string[]; name: string }) {
 export function Details({
     part,
     project,
+    projectEditor,
     parts,
     entries,
     t,
 }: {
     part?: Part;
     project?: Entry;
+    projectEditor?: (project: Entry, done: () => void) => React.ReactNode;
     parts?: Part[];
     entries: Entry[];
     t: Translate;
@@ -135,6 +137,9 @@ export function Details({
     const [opened, show] = React.useState(false);
     const open = React.useCallback(() => show(true), []);
     const close = React.useCallback(() => show(false), []);
+    const [editing, setEditing] = React.useState(false);
+    const startEditing = React.useCallback(() => setEditing(true), []);
+    const finishEditing = React.useCallback(() => setEditing(false), []);
     const name = part?.name ?? project?.name ?? "";
     const values = React.useMemo(() => {
         if (!part || !opened) {
@@ -150,108 +155,146 @@ export function Details({
         <>
             <Tool label={label} icon={Eye} click={open} />
             {opened && (
-                <Modal opened centered size="lg" title={name} onClose={close}>
-                    <Stack className="detailContent">
-                        {project && (
-                            <>
-                                <b>
-                                    {[project.group, project.name, project.status]
-                                        .filter(Boolean)
-                                        .join(" · ")}
-                                </b>
-                                {project.lines.map((line) => {
-                                    const component = parts?.find(
-                                        (row) => row.id === line.component,
-                                    );
-                                    return component ? (
-                                        <Group key={line.component}>
-                                            <Details part={component} entries={entries} t={t} />
-                                            <b>
-                                                {component.name} × {line.quantity}
-                                            </b>
-                                            <small>
-                                                {t("Stock", "Остаток", "Залишок")} ·{" "}
-                                                {component.stock}
-                                            </small>
-                                        </Group>
-                                    ) : null;
-                                })}
-                            </>
-                        )}
-                        <Photos photos={part?.photos ?? project?.photos ?? empty} name={name} />
-                        {part && (
-                            <>
-                                <b>
-                                    {[part.full, part.model, part.article, part.maker]
-                                        .filter(Boolean)
-                                        .join(" · ")}
-                                </b>
-                                <small>
-                                    {[part.category, part.location, part.status, part.slug]
-                                        .filter(Boolean)
-                                        .join(" · ")}
-                                </small>
-                                <p>
-                                    {t("Stock", "Остаток", "Залишок")} · {part.stock}
-                                </p>
-                                <div>
-                                    {[part.width, part.length, part.height].map(
-                                        (value, i) =>
-                                            value && (
-                                                <span key={["W", "L", "H"][i]}>
-                                                    {
-                                                        [
-                                                            t("Width", "Ширина", "Ширина"),
-                                                            t("Length", "Длина", "Довжина"),
-                                                            t("Height", "Высота", "Висота"),
-                                                        ][i]
-                                                    }{" "}
-                                                    · {value} mm{" "}
-                                                </span>
-                                            ),
-                                    )}
-                                </div>
-                                <p>{part.description}</p>
-                                <p>
-                                    {[part.power, ...part.interfaces].filter(Boolean).join(" · ")}
-                                </p>
-                                {values.map(([key, value]) => (
-                                    <Group justify="space-between" key={key}>
-                                        <b>{key}</b>
-                                        <span>{value}</span>
-                                    </Group>
-                                ))}
-                                {part.specs && <p>{part.specs}</p>}
-                                {part.compatibilityNotes && <p>{part.compatibilityNotes}</p>}
-                                <Link
-                                    url={part.storeUrl}
-                                    label={t("Store", "Магазин", "Магазин")}
-                                    t={t}
-                                />
-                                {entries
-                                    .filter((e) => e.lines.some((l) => l.component === part.id))
-                                    .map((e) => (
-                                        <div key={e.id}>
-                                            <b>
-                                                {e.kind === "purchase"
-                                                    ? t("Purchase", "Закупка", "Закупівля")
-                                                    : e.kind === "project"
-                                                      ? t("Project", "Проект", "Проєкт")
-                                                      : t("Expense", "Списание", "Списання")}{" "}
-                                                · {e.name}
-                                            </b>{" "}
-                                            · {e.date} ×{" "}
-                                            {e.lines.reduce(
-                                                (n, l) =>
-                                                    l.component === part.id ? n + l.quantity : n,
-                                                0,
+                <Modal
+                    opened
+                    centered
+                    size="lg"
+                    title={name}
+                    onClose={editing ? finishEditing : close}
+                    closeOnClickOutside={!editing}
+                    closeOnEscape={!editing}
+                    withCloseButton={!editing}
+                >
+                    {editing && projectEditor && project ? (
+                        projectEditor(project, finishEditing)
+                    ) : (
+                        <Stack className="detailContent">
+                            {project && (
+                                <>
+                                    <b>
+                                        {[project.group, project.name, project.status]
+                                            .filter(Boolean)
+                                            .join(" · ")}
+                                    </b>
+                                    {project.updatedAt && (
+                                        <small>
+                                            {t("Updated", "Обновлено", "Оновлено")} ·{" "}
+                                            {new Date(project.updatedAt * 1000).toLocaleDateString(
+                                                t("en-US", "ru-RU", "uk-UA"),
                                             )}
-                                        </div>
+                                        </small>
+                                    )}
+                                    {projectEditor && (
+                                        <Button onClick={startEditing}>
+                                            {t(
+                                                "Edit components and photos",
+                                                "Изменить компоненты и фото",
+                                                "Змінити компоненти й фото",
+                                            )}
+                                        </Button>
+                                    )}
+                                    {project.lines.map((line) => {
+                                        const component = parts?.find(
+                                            (row) => row.id === line.component,
+                                        );
+                                        return component ? (
+                                            <Group key={line.component}>
+                                                <Details part={component} entries={entries} t={t} />
+                                                <b>
+                                                    {component.name} × {line.quantity}
+                                                </b>
+                                                <small>
+                                                    {t("Stock", "Остаток", "Залишок")} ·{" "}
+                                                    {component.stock}
+                                                </small>
+                                            </Group>
+                                        ) : null;
+                                    })}
+                                </>
+                            )}
+                            <Photos photos={part?.photos ?? project?.photos ?? empty} name={name} />
+                            {part && (
+                                <>
+                                    <b>
+                                        {[part.full, part.model, part.article, part.maker]
+                                            .filter(Boolean)
+                                            .join(" · ")}
+                                    </b>
+                                    <small>
+                                        {[part.category, part.location, part.status, part.slug]
+                                            .filter(Boolean)
+                                            .join(" · ")}
+                                    </small>
+                                    <p>
+                                        {t("Stock", "Остаток", "Залишок")} · {part.stock}
+                                    </p>
+                                    <div>
+                                        {[part.width, part.length, part.height].map(
+                                            (value, i) =>
+                                                value && (
+                                                    <span key={["W", "L", "H"][i]}>
+                                                        {
+                                                            [
+                                                                t("Width", "Ширина", "Ширина"),
+                                                                t("Length", "Длина", "Довжина"),
+                                                                t("Height", "Высота", "Висота"),
+                                                            ][i]
+                                                        }{" "}
+                                                        · {value} mm{" "}
+                                                    </span>
+                                                ),
+                                        )}
+                                    </div>
+                                    <p>{part.description}</p>
+                                    <p>
+                                        {[part.power, ...part.interfaces]
+                                            .filter(Boolean)
+                                            .join(" · ")}
+                                    </p>
+                                    {values.map(([key, value]) => (
+                                        <Group justify="space-between" key={key}>
+                                            <b>{key}</b>
+                                            <span>{value}</span>
+                                        </Group>
                                     ))}
-                            </>
-                        )}
-                        <p>{part?.notes ?? project?.notes}</p>
-                    </Stack>
+                                    {part.specs && <p>{part.specs}</p>}
+                                    {part.compatibilityNotes && <p>{part.compatibilityNotes}</p>}
+                                    <Link
+                                        url={part.storeUrl}
+                                        label={t("Store", "Магазин", "Магазин")}
+                                        t={t}
+                                    />
+                                    {entries
+                                        .filter((e) => e.lines.some((l) => l.component === part.id))
+                                        .map((e) => (
+                                            <div key={e.id}>
+                                                <b>
+                                                    {e.kind === "purchase"
+                                                        ? t("Purchase", "Закупка", "Закупівля")
+                                                        : e.kind === "project"
+                                                          ? t("Project", "Проект", "Проєкт")
+                                                          : t(
+                                                                "Expense",
+                                                                "Списание",
+                                                                "Списання",
+                                                            )}{" "}
+                                                    · {e.name}
+                                                </b>{" "}
+                                                · {e.date} ×{" "}
+                                                {e.lines.reduce(
+                                                    (n, l) =>
+                                                        l.component === part.id
+                                                            ? n + l.quantity
+                                                            : n,
+                                                    0,
+                                                )}
+                                            </div>
+                                        ))}
+                                </>
+                            )}
+                            <p>{part?.notes ?? project?.notes}</p>
+                        </Stack>
+                    )}
                 </Modal>
             )}
         </>
