@@ -150,6 +150,16 @@ In **Settings**, under **Statuses**, open **Purchases**. Enter one pending stage
 default first. The built-in codes are `ordered` and `in_transit`. DIYCat always supplies
 **Received** separately. Removing a pending stage leaves existing orders unchanged.
 
+## Reorder notes (after 0.3.0)
+
+Open **Notes** and drag the handle on the left of a note. Drop it above or below another note. The
+highlighted line shows the insertion point. You can also focus **Move up** or **Move down** with Tab
+and press Enter.
+
+DIYCat saves each move immediately in the current library. New notes appear at the top. Editing a
+note keeps its position. If another edit changes the list during a move, review the refreshed list
+and try again.
+
 ## Undo an expense (after 0.3.0)
 
 1. Open **Expenses** and choose **Undo expense** beside the record.

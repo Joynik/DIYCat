@@ -4,6 +4,7 @@
 
 ### Added
 
+- Reorder notes by dragging or using the move buttons. Each library remembers its order.
 - Undo an expense and return its recorded quantities to stock after reviewing the balances.
 - Search projects by name or notes and filter by group and status.
 - Filter and sort orders and expenses with totals across matching pages.

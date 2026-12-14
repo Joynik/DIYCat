@@ -34,6 +34,7 @@ import {
     statusOptions,
     total,
 } from "./ledger";
+import { NoteRow } from "./NoteRow";
 import { EmptyPanel } from "./Preferences";
 import { PurchaseItems } from "./PurchaseItems";
 import { References } from "./References";
@@ -46,6 +47,7 @@ import { Photo, Picture, status, Tool, type Translate, translate } from "./ui";
 const addIcon = <Plus size={16} />;
 const currencies = ["UAH", "USD", "EUR", "CNY"];
 type Props = {
+    reorderNotes: (notes: Entry[]) => void;
     askRemoval: AskRemoval;
     demoMode: boolean;
     t: Translate;
@@ -545,6 +547,7 @@ function EntryForm({
 }
 
 export function Workspace({
+    reorderNotes,
     askRemoval,
     demoMode,
     t,
@@ -701,67 +704,85 @@ export function Workspace({
                             ))}
                         {journal.controls}
                         {!items &&
-                            journal.visible.map((e) => (
-                                <div className="recordActions" key={e.id}>
-                                    <button value={e.id} className="record" onClick={open}>
-                                        <div>
-                                            {e.kind === "project" && e.photos.length > 0 && (
-                                                <Picture
-                                                    src={e.photos[0]}
-                                                    width={64}
-                                                    height={64}
-                                                    alt={e.name}
-                                                />
-                                            )}
-                                            <b>
-                                                {kind === "category"
-                                                    ? categoryLabel(paths.get(e.name))
-                                                    : e.name}
-                                            </b>
-                                            <small>
-                                                {[
-                                                    e.group,
-                                                    e.number,
-                                                    e.kind === "category" ? "" : e.date,
-                                                    status(e.status, t),
-                                                    entries.find(
-                                                        (project) => project.id === e.project,
-                                                    )?.name,
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(" · ")}
-                                            </small>
-                                            {e.lines.map((line) => (
-                                                <div key={line.lineId || line.component}>
-                                                    {
-                                                        parts.find((p) => p.id === line.component)
-                                                            ?.name
-                                                    }{" "}
-                                                    × {line.quantity}
-                                                </div>
-                                            ))}
-                                            {e.fields.join(" · ")}
-                                            <p>{e.notes}</p>
-                                        </div>
-                                        <strong>
-                                            {kind === "purchase"
-                                                ? total(e).toFixed(2) + " ₴"
-                                                : kind === "category"
-                                                  ? parts.filter((p) =>
-                                                        paths
-                                                            .get(p.category)
-                                                            ?.some((row) => row.id === e.id),
-                                                    ).length
-                                                  : "›"}
-                                        </strong>
-                                    </button>
-                                    {(e.kind === "expense" ||
-                                        e.kind === "purchase" ||
-                                        e.kind === "note") && (
-                                        <RemoveButton record={e} ask={askRemoval} t={t} />
-                                    )}
-                                </div>
-                            ))}
+                            journal.visible.map((e, index) => {
+                                const content = (
+                                    <>
+                                        <button value={e.id} className="record" onClick={open}>
+                                            <div>
+                                                {e.kind === "project" && e.photos.length > 0 && (
+                                                    <Picture
+                                                        src={e.photos[0]}
+                                                        width={64}
+                                                        height={64}
+                                                        alt={e.name}
+                                                    />
+                                                )}
+                                                <b>
+                                                    {kind === "category"
+                                                        ? categoryLabel(paths.get(e.name))
+                                                        : e.name}
+                                                </b>
+                                                <small>
+                                                    {[
+                                                        e.group,
+                                                        e.number,
+                                                        e.kind === "category" ? "" : e.date,
+                                                        status(e.status, t),
+                                                        entries.find(
+                                                            (project) => project.id === e.project,
+                                                        )?.name,
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(" · ")}
+                                                </small>
+                                                {e.lines.map((line) => (
+                                                    <div key={line.lineId || line.component}>
+                                                        {
+                                                            parts.find(
+                                                                (p) => p.id === line.component,
+                                                            )?.name
+                                                        }{" "}
+                                                        × {line.quantity}
+                                                    </div>
+                                                ))}
+                                                {e.fields.join(" · ")}
+                                                <p>{e.notes}</p>
+                                            </div>
+                                            <strong>
+                                                {kind === "purchase"
+                                                    ? total(e).toFixed(2) + " ₴"
+                                                    : kind === "category"
+                                                      ? parts.filter((p) =>
+                                                            paths
+                                                                .get(p.category)
+                                                                ?.some((row) => row.id === e.id),
+                                                        ).length
+                                                      : "›"}
+                                            </strong>
+                                        </button>
+                                        {(e.kind === "expense" ||
+                                            e.kind === "purchase" ||
+                                            e.kind === "note") && (
+                                            <RemoveButton record={e} ask={askRemoval} t={t} />
+                                        )}
+                                    </>
+                                );
+                                return e.kind === "note" ? (
+                                    <NoteRow
+                                        key={e.id}
+                                        rows={rows}
+                                        index={index}
+                                        save={reorderNotes}
+                                        t={t}
+                                    >
+                                        {content}
+                                    </NoteRow>
+                                ) : (
+                                    <div className="recordActions" key={e.id}>
+                                        {content}
+                                    </div>
+                                );
+                            })}
                         {journal.pager}
                     </Stack>
                 )}

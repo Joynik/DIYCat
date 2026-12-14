@@ -10,6 +10,7 @@ import {
     journalDefaults,
     journalRows,
     localFields,
+    moveNote,
     total,
 } from "../src/ledger";
 test("an edited purchase replaces its previous effect", () => {
@@ -126,4 +127,13 @@ test("project search combines name or notes with exact group and status before p
     expect(result.counts.get("idea")).toBe(13);
     expect(find({ search: "Lab" }).total).toBe(0);
     expect(find({ search: "  ", group: "Lab B" }).total).toBe(1);
+});
+
+test("note drops use the target edge and leave source rows intact", () => {
+    const rows = Array.from([1, 2, 3], (id) => ({ ...emptyEntry("note"), id }));
+    expect(moveNote(rows, 1, 3).map((e) => e.id)).toEqual([2, 3, 1]);
+    expect(moveNote(rows, 3, 0).map((e) => e.id)).toEqual([3, 1, 2]);
+    expect(moveNote(rows, 2, 2)).toBe(rows);
+    expect(moveNote(rows, 7, 0)).toBe(rows);
+    expect(rows.map((e) => e.id)).toEqual([1, 2, 3]);
 });

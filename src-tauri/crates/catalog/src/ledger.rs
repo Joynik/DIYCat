@@ -40,6 +40,8 @@ pub struct Entry {
     pub slug: String,
     #[serde(default)]
     pub inactive: bool,
+    #[serde(default)]
+    pub note_order: i64,
     pub kind: Kind,
     pub name: String,
     #[serde(default)]
@@ -136,10 +138,36 @@ impl Library {
     pub fn entries(&self) -> Result<Vec<Entry>> {
         let mut q = self
             .db
-            .prepare("SELECT document FROM entries ORDER BY id DESC")?;
+            .prepare("SELECT document FROM entries ORDER BY
+            CASE WHEN kind='note' THEN coalesce(json_extract(document,'$.noteOrder'),0) ELSE 0 END, id DESC")?;
         q.query_map([], |r| r.get::<_, String>(0))?
             .map(|json| Ok(serde_json::from_str(&json?)?))
             .collect()
+    }
+    /// Each pair is a note ID and the revision reviewed by the user, in the requested order.
+    pub fn reorder_notes(&mut self, notes: &[(i64, i64)]) -> Result<()> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let current = tx
+            .prepare("SELECT id,revision FROM entries WHERE kind='note'")?
+            .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))?
+            .collect::<rusqlite::Result<BTreeMap<_, _>>>()?;
+        if current.len() != notes.len() || current != notes.iter().copied().collect() {
+            return Err("Notes changed. Refresh the library and try again.".into());
+        }
+        {
+            let mut update = tx.prepare(
+                "UPDATE entries SET revision=revision+1,
+                document=json_set(document,'$.noteOrder',?1,'$.revision',revision+1)
+                WHERE id=?2 AND coalesce(json_extract(document,'$.noteOrder'),0)<>?1",
+            )?;
+            for (index, (id, _)) in (1_i64..).zip(notes) {
+                update.execute(params![index, id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
     pub fn save_entry(&mut self, entry: Entry) -> Result<Entry> {
         let tx = self
@@ -208,6 +236,15 @@ impl Library {
         )? {
             return Err("Record changed. Reopen the library.".into());
         }
+        entry.note_order = if entry.kind == Note && entry.revision > 0 {
+            tx.query_row(
+                "SELECT coalesce(json_extract(document,'$.noteOrder'),0) FROM entries WHERE id=?",
+                [entry.id],
+                |row| row.get(0),
+            )?
+        } else {
+            0
+        };
         if entry.kind == Category {
             let rows = categories(tx)?;
             if rows.values().any(|other| {
@@ -333,6 +370,41 @@ mod tests {
     use super::*;
     use crate::{Part, initialize};
 
+    #[test]
+    fn note_order_survives_reopen_and_edits_and_rejects_stale_lists() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut lib = Library::create(tmp.path())?;
+        let note = |name: &str| -> Result<Entry> {
+            Ok(serde_json::from_value(
+                serde_json::json!({"id":-1,"revision":0,"kind":"note","name":name}),
+            )?)
+        };
+        let a = lib.save_entry(note("A")?)?;
+        let b = lib.save_entry(note("B")?)?;
+        assert_eq!(lib.entries()?[0].id, b.id);
+        let order = [(a.id, 1), (b.id, 1)];
+        assert!(lib.reorder_notes(&order[..1]).is_err());
+        assert!(lib.reorder_notes(&[order[0], order[0]]).is_err());
+        lib.reorder_notes(&order)?;
+        drop(lib);
+        let mut lib = Library::open(tmp.path())?;
+        assert!(lib.reorder_notes(&order).is_err());
+        assert!(lib.save_entry(a.clone()).is_err());
+        let mut first = lib.entries()?.remove(0);
+        assert_eq!(first.id, a.id);
+        first.notes = "Edited".into();
+        first.note_order = 100;
+        lib.save_entry(first)?;
+        let c = lib.save_entry(note("C")?)?;
+        assert!(lib.reorder_notes(&[(b.id, 2), (a.id, 3)]).is_err());
+        let rows = lib.entries()?;
+        assert_eq!(
+            rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+            [c.id, a.id, b.id]
+        );
+        assert_eq!(rows[1].notes, "Edited");
+        Ok(())
+    }
     #[test]
     fn custom_status_lists_preserve_order_and_require_a_default() -> Result<()> {
         let tmp = tempfile::tempdir()?;

@@ -244,3 +244,15 @@ export function journalRows(
         visible: filtered.slice((page - 1) * 25, page * 25),
     };
 }
+
+// A gap is the insertion point before a row, or rows.length at the end.
+export function moveNote(rows: Entry[], id: number, gap: number) {
+    const source = rows.findIndex((row) => row.id === id);
+    if (source < 0 || gap < 0 || gap > rows.length || source === gap || source + 1 === gap) {
+        return rows;
+    }
+    const next = rows.slice();
+    next.splice(source, 1);
+    next.splice(gap > source ? gap - 1 : gap, 0, rows[source]);
+    return next;
+}

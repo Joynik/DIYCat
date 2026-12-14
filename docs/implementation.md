@@ -160,3 +160,10 @@ The first successful deletion creates a single removal_state row. It records the
 in the component and entry sequences and a deletion counter. New records skip deleted IDs. The
 counter invalidates CSV previews and changes the backup fingerprint even if creating and deleting
 records restores the previous revision counts. The database snapshot includes this row.
+
+## Note order (after 0.3.0)
+
+The optional SQLite document field `noteOrder` defaults to zero. New and unranked notes appear first
+in descending ID order. The desktop sends the complete ordered list of note IDs and revisions to
+`reorder_notes`. An immediate transaction checks the list against the current library and assigns
+one-based ranks. Only changed ranks advance revisions. Ordinary edits preserve the stored rank.

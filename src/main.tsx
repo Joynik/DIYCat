@@ -378,6 +378,35 @@ function App({
         },
         [connected, parts, q, filters, fav, reset, paths],
     );
+    const reorderNotes = React.useCallback(
+        async (notes: Entry[]) => {
+            if (busy) {
+                return;
+            }
+            if (!connected) {
+                setEntries((old) => [...notes, ...old.filter((row) => row.kind !== "note")]);
+                return;
+            }
+            setBusy(true);
+            try {
+                refreshCatalog(
+                    await invoke<Library>("reorder_notes", {
+                        uuid: connected,
+                        notes: notes.map((row) => [row.id, row.revision]),
+                    }),
+                );
+            } catch (reason) {
+                fail(String(reason));
+                const latest = await openLibrary().catch(() => null);
+                if (latest?.uuid === connected && latest.path === path) {
+                    refreshCatalog(latest);
+                }
+            } finally {
+                setBusy(false);
+            }
+        },
+        [busy, connected, path, refreshCatalog],
+    );
     const saveEntry = React.useCallback(
         async (entry: Entry) => {
             const prior = entries.find((e) => e.id === entry.id);
@@ -657,6 +686,7 @@ function App({
                     />
                 ) : page !== 1 ? (
                     <Workspace
+                        reorderNotes={reorderNotes}
                         askRemoval={askRemoval}
                         key={page + "-" + generation}
                         demoMode={!connected}
