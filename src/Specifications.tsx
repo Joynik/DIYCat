@@ -16,6 +16,8 @@ import {
 } from "@mantine/core";
 import * as React from "react";
 
+import { X, SlidersHorizontal } from "lucide-react";
+import { Tool } from "./ui";
 import { SortRow } from "./SortRow";
 import { choices, fieldRule, isKind, issue, kinds, plain, type Rule, type Rules } from "./specs";
 import type { Translate } from "./ui";
@@ -281,10 +283,10 @@ function Configure({ lists, t, name, rule, update, rename }: Config) {
     const error = issue(rule, rule.initial, t, true);
     return (
         <Accordion.Item value={name}>
-            <Accordion.Control>
+            <Accordion.Control icon={<SlidersHorizontal size={16} />}>
                 <Group justify="space-between">
                     <b>{name}</b>
-                    <Text size="sm" c={error ? "red" : "dimmed"}>
+                    <Text size="sm" c={error ? "red" : undefined}>
                         {t(...kinds[rule.kind])}
                         {rule.required ? " *" : ""} {rule.units.join(" / ")}
                     </Text>
@@ -524,7 +526,7 @@ export function Definitions({
         [reorder],
     );
     return (
-        <Accordion variant="separated" className="fieldOrder">
+        <Accordion keepMounted={false} variant="contained" className="fieldOrder">
             {names.map((name, index) => (
                 <SortRow rows={fields} index={index} save={move} t={t} key={name}>
                     <Configure
@@ -535,6 +537,11 @@ export function Definitions({
                         name={name}
                         rule={fieldRule(rules, name)}
                         update={update}
+                    />
+                    <Tool
+                        icon={X}
+                        label={t("Remove", "Удалить", "Видалити") + " · " + name}
+                        click={() => reorder(names.filter((n) => n !== name))}
                     />
                 </SortRow>
             ))}

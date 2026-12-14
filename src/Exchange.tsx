@@ -1,13 +1,4 @@
-import {
-    Button,
-    FileButton,
-    Group,
-    Pagination,
-    ScrollArea,
-    Select,
-    Stack,
-    Text,
-} from "@mantine/core";
+import { Button, FileButton, Group, Pagination, Select, Stack, Text } from "@mantine/core";
 import { invoke } from "@tauri-apps/api/core";
 import * as React from "react";
 
@@ -60,7 +51,7 @@ export function Exchange({
     );
     const options = React.useMemo(
         () =>
-            parts.map((p) => ({
+            (mode === "card" ? parts : []).map((p) => ({
                 label:
                     p.name +
                     " · " +
@@ -69,7 +60,7 @@ export function Exchange({
                     p.id,
                 value: String(p.id),
             })),
-        [parts, paths],
+        [parts, paths, mode],
     );
     const scope = React.useMemo(() => (mode === "card" ? { card: Number(id) } : mode), [mode, id]);
     const reset = React.useCallback(() => {
@@ -178,143 +169,129 @@ export function Exchange({
     const changed =
         preview?.rows.filter((r) => !r.create && Object.keys(r.values).length > 0).length ?? 0;
     return (
-        <ScrollArea className="catalogScroll">
-            <main className="workspace">
-                <Stack gap="lg">
-                    <h1>{t("CSV exchange", "Обмен CSV", "Обмін CSV")}</h1>
-                    {!uuid ? (
-                        <Text>
-                            {t(
-                                "Open a local library first.",
-                                "Сначала откройте локальную библиотеку.",
-                                "Спочатку відкрийте локальну бібліотеку.",
+        <Stack gap="lg">
+            <h2>{t("CSV import and export", "Импорт и экспорт CSV", "Імпорт та експорт CSV")}</h2>
+            {!uuid ? (
+                <Text>
+                    {t(
+                        "Open a local library first.",
+                        "Сначала откройте локальную библиотеку.",
+                        "Спочатку відкрийте локальну бібліотеку.",
+                    )}
+                </Text>
+            ) : (
+                <>
+                    <Select
+                        label={t("Data", "Данные", "Дані")}
+                        data={modes}
+                        value={mode}
+                        allowDeselect={false}
+                        onChange={chooseMode}
+                        disabled={busy}
+                    />
+                    {mode === "card" && (
+                        <Select
+                            searchable
+                            label={t("Component", "Компонент", "Компонент")}
+                            data={options}
+                            value={id}
+                            onChange={chooseCard}
+                            disabled={busy}
+                        />
+                    )}
+                    <Text>
+                        {t(
+                            "Use UTF-8 CSV. Review all changes before saving. Stock and photos stay in the library.",
+                            "Используйте CSV в UTF-8. Проверьте изменения перед сохранением. Остатки и фото останутся в библиотеке.",
+                            "Використовуйте CSV в UTF-8. Перевірте зміни перед збереженням. Залишки й фото залишаться в бібліотеці.",
+                        )}
+                    </Text>
+                    <Group>
+                        <FileButton accept=".csv,text/csv" onChange={readFile}>
+                            {(props) => (
+                                <Button {...props} disabled={disabled}>
+                                    {t("Preview import", "Просмотр импорта", "Перегляд імпорту")}
+                                </Button>
                             )}
-                        </Text>
-                    ) : (
+                        </FileButton>
+                        <Button variant="default" onClick={showExport} disabled={disabled}>
+                            {t("Preview export", "Просмотр экспорта", "Перегляд експорту")}
+                        </Button>
+                    </Group>
+                    {error && <p role="alert">{errorMessage(error, t)}</p>}
+                    {message && <output>{message}</output>}
+                    {preview && (
                         <>
-                            <Select
-                                label={t("Data", "Данные", "Дані")}
-                                data={modes}
-                                value={mode}
-                                allowDeselect={false}
-                                onChange={chooseMode}
-                                disabled={busy}
-                            />
-                            {mode === "card" && (
-                                <Select
-                                    searchable
-                                    label={t("Component", "Компонент", "Компонент")}
-                                    data={options}
-                                    value={id}
-                                    onChange={chooseCard}
-                                    disabled={busy}
+                            <Group justify="space-between">
+                                <b>
+                                    {exporting
+                                        ? t("Export", "Экспорт", "Експорт")
+                                        : t("Import", "Импорт", "Імпорт")}{" "}
+                                    · {preview.rows.length}
+                                </b>
+                                {!exporting && (
+                                    <Text>
+                                        {t("New", "Новые", "Нові")} {added} ·{" "}
+                                        {t("Updates", "Изменения", "Зміни")} {changed} ·{" "}
+                                        {t("Unchanged", "Без изменений", "Без змін")}{" "}
+                                        {preview.rows.length - added - changed}
+                                    </Text>
+                                )}
+                                <Group>
+                                    <Button variant="default" disabled={busy} onClick={reset}>
+                                        {t("Cancel", "Отмена", "Скасувати")}
+                                    </Button>
+                                    <Button
+                                        disabled={disabled || (!exporting && !added && !changed)}
+                                        onClick={commit}
+                                    >
+                                        {exporting
+                                            ? t("Save CSV", "Сохранить CSV", "Зберегти CSV")
+                                            : t(
+                                                  "Apply import",
+                                                  "Применить импорт",
+                                                  "Застосувати імпорт",
+                                              )}
+                                    </Button>
+                                </Group>
+                            </Group>
+                            {preview.rows.length > pageSize && (
+                                <Pagination
+                                    total={Math.ceil(preview.rows.length / pageSize)}
+                                    value={page}
+                                    onChange={setPage}
                                 />
                             )}
-                            <Text>
-                                {t(
-                                    "Use UTF-8 CSV. Review all changes before saving. Stock and photos stay in the library.",
-                                    "Используйте CSV в UTF-8. Проверьте изменения перед сохранением. Остатки и фото останутся в библиотеке.",
-                                    "Використовуйте CSV в UTF-8. Перевірте зміни перед збереженням. Залишки й фото залишаться в бібліотеці.",
-                                )}
-                            </Text>
-                            <Group>
-                                <FileButton accept=".csv,text/csv" onChange={readFile}>
-                                    {(props) => (
-                                        <Button {...props} disabled={disabled}>
-                                            {t(
-                                                "Preview import",
-                                                "Просмотр импорта",
-                                                "Перегляд імпорту",
-                                            )}
-                                        </Button>
-                                    )}
-                                </FileButton>
-                                <Button variant="default" onClick={showExport} disabled={disabled}>
-                                    {t("Preview export", "Просмотр экспорта", "Перегляд експорту")}
-                                </Button>
-                            </Group>
-                            {error && <p role="alert">{errorMessage(error, t)}</p>}
-                            {message && <output>{message}</output>}
-                            {preview && (
-                                <>
-                                    <Group justify="space-between">
-                                        <b>
+                            {preview.rows
+                                .slice((page - 1) * pageSize, page * pageSize)
+                                .map((row, index) => (
+                                    <details
+                                        className="position"
+                                        key={row.line ?? index}
+                                        open={preview.rows.length === 1}
+                                    >
+                                        <summary>
+                                            {row.line ?? (page - 1) * pageSize + index + 1} ·{" "}
+                                            {row.name}{" "}
                                             {exporting
-                                                ? t("Export", "Экспорт", "Експорт")
-                                                : t("Import", "Импорт", "Імпорт")}{" "}
-                                            · {preview.rows.length}
-                                        </b>
-                                        {!exporting && (
-                                            <Text>
-                                                {t("New", "Новые", "Нові")} {added} ·{" "}
-                                                {t("Updates", "Изменения", "Зміни")} {changed} ·{" "}
-                                                {t("Unchanged", "Без изменений", "Без змін")}{" "}
-                                                {preview.rows.length - added - changed}
-                                            </Text>
-                                        )}
-                                        <Group>
-                                            <Button
-                                                variant="default"
-                                                disabled={busy}
-                                                onClick={reset}
-                                            >
-                                                {t("Cancel", "Отмена", "Скасувати")}
-                                            </Button>
-                                            <Button
-                                                disabled={
-                                                    disabled || (!exporting && !added && !changed)
-                                                }
-                                                onClick={commit}
-                                            >
-                                                {exporting
-                                                    ? t("Save CSV", "Сохранить CSV", "Зберегти CSV")
-                                                    : t(
-                                                          "Apply import",
-                                                          "Применить импорт",
-                                                          "Застосувати імпорт",
-                                                      )}
-                                            </Button>
-                                        </Group>
-                                    </Group>
-                                    {preview.rows.length > pageSize && (
-                                        <Pagination
-                                            total={Math.ceil(preview.rows.length / pageSize)}
-                                            value={page}
-                                            onChange={setPage}
-                                        />
-                                    )}
-                                    {preview.rows
-                                        .slice((page - 1) * pageSize, page * pageSize)
-                                        .map((row, index) => (
-                                            <details
-                                                className="position"
-                                                key={row.line ?? index}
-                                                open={preview.rows.length === 1}
-                                            >
-                                                <summary>
-                                                    {row.line ?? (page - 1) * pageSize + index + 1}{" "}
-                                                    · {row.name}{" "}
-                                                    {exporting
-                                                        ? ""
-                                                        : row.create
-                                                          ? "＋"
-                                                          : Object.keys(row.values).length
-                                                            ? "↻"
-                                                            : "✓"}
-                                                </summary>
-                                                {Object.entries(row.values).map(([key, value]) => (
-                                                    <div key={key}>
-                                                        <b>{key}</b> · {value || "—"}
-                                                    </div>
-                                                ))}
-                                            </details>
+                                                ? ""
+                                                : row.create
+                                                  ? "＋"
+                                                  : Object.keys(row.values).length
+                                                    ? "↻"
+                                                    : "✓"}
+                                        </summary>
+                                        {Object.entries(row.values).map(([key, value]) => (
+                                            <div key={key}>
+                                                <b>{key}</b> · {value || "—"}
+                                            </div>
                                         ))}
-                                </>
-                            )}
+                                    </details>
+                                ))}
                         </>
                     )}
-                </Stack>
-            </main>
-        </ScrollArea>
+                </>
+            )}
+        </Stack>
     );
 }

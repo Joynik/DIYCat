@@ -40,20 +40,22 @@ labels.
 
 ## Configure statuses (after 0.2.0)
 
-In **Settings**, under **Statuses**, select **Components** or **Projects**. Enter one status per
-line. Choose **Default status** or leave it clear to use the first line. Click **Save**. Existing
+In **Settings**, under **Statuses**, select **Components** or **Projects**. Type a status and click
+**Add**. Choose **Default status** or leave it clear to use the first item. Click **Save**. Existing
 records keep their status. The editor shows the current status even if it is no longer in the list.
 The component filter includes statuses still in use. After 0.3.0 you can edit a display label and
-color for each status. Keep the original line unchanged when renaming a label so existing records
+color for each status. Keep the original code unchanged when renaming a label so existing records
 use the new label. For purchases, **Received** always adds stock. Enable **Adds stock** on other
 stages as needed. Review the stock preview before saving. This changes all matching orders. Removing
 a receipt stage reverses its stock effect. DIYCat refuses changes that would produce negative stock.
 
 ## Overview and list controls (after 0.3.0)
 
-Open the overview to see active project counts, project stages and the five latest pending orders.
-Select an order to open it. Use **Sort by** and the arrow in **Components** to order by ID, name,
-stock, status or activity. Status counts include all matching pages.
+Use **Settings → Interface → Language** to switch languages. The overview groups component cards by
+stock and shows up to five active cards with fewer than five units. Select a card to clear catalog
+filters and open it. The overview also shows active project counts, project stages and the five
+latest pending orders. Select an order to open it. Use **Sort by** and the arrow in **Components**
+to order by ID, name, stock, status or activity. Status counts include all matching pages.
 
 Use **Rows per page** below a long list to choose 20, 25, 50 or 100 records. Selecting a component
 keeps its preview on the same page when you change the page size.
@@ -138,8 +140,8 @@ blocks a receipt reversal that would leave negative stock.
 
 ## Local profile (after 0.3.0)
 
-Open **Settings → Local profile** to set your name, email and avatar. These fields are optional.
-They stay in the local settings file. A profile does not create an online account.
+Open **Settings → Interface → Local profile** to set your name, email and avatar. These fields are
+optional. They stay in the local settings file. A profile does not create an online account.
 
 ## Compare exchange rates
 
@@ -151,16 +153,17 @@ Below the original total, DIYCat shows the equivalent at the NBU rates for the d
 Viewing this comparison preserves the recorded rate.
 
 After 0.3.0, enter **Paid per unit · UAH** for an exact historical price alongside the original
-foreign price. In **Settings → Exchange rates**, select a catalog currency for an additional
-equivalent on purchase totals. Enter a manual USD or EUR rate or request a cash quote with
-**Minfin**. Clear the override to use the NBU again. If the NBU is offline, DIYCat labels the last
-saved quote as cached. Check the date before recording an order.
+foreign price. In **Settings → Interface → Exchange rates**, select a catalog currency for an
+additional equivalent on purchase totals. Enter a manual USD or EUR rate or request a cash quote
+with **Minfin**. Clear the override to use the NBU again. If the NBU is offline, DIYCat labels the
+last saved quote as cached. Check the date before recording an order.
 
 ## Find categories and change activity (after 0.3.0)
 
-In **Categories**, enter part of a category name in **Search categories**. The results keep their
-full paths. Use **Activity** to show only active or inactive categories. Select **Clear filters** to
-see the full list.
+In **Categories**, enter part of a category name in **Search categories**. Matching rows show their
+ancestors for context. Clear filters to collapse and expand branches with the arrows. Use
+**Activity** to show only active or inactive categories. Select **Clear filters** to see the full
+list.
 
 Open a category or project, change **Active category** or **Active project**, and save. New records
 start active. Changing activity leaves child categories, components and project expenses intact. If
@@ -203,7 +206,7 @@ line total in hryvnias.
 3. Click **Copy item** when another seller offers the same component. Edit the new line and save.
 4. Mark the order **Received** when it arrives. The library adds the combined quantities once.
 
-In **Settings**, under **Statuses**, open **Purchases**. Enter one pending stage per line with the
+In **Settings**, under **Statuses**, open **Purchases**. Add each pending stage separately. Put the
 default first. The built-in codes are `ordered` and `in_transit`. DIYCat always supplies
 **Received** separately. Removing a pending stage leaves existing orders unchanged.
 
@@ -257,8 +260,8 @@ deleting files. It skips unrelated files and symbolic links.
 
 ## Back up and move a library
 
-1. Open **Settings** (**Appearance** in 0.2.0) and click **Choose folder · Google Drive**. Select a
-   folder outside your library. For cloud backups, choose a folder that Google Drive syncs.
+1. Open **Settings → Backups** and click **Choose folder · Google Drive**. Select a folder outside
+   your library. For cloud backups, choose a folder that Google Drive syncs.
 2. Enable **On launch**, **On quit** or **Daily**. For daily backups, set the local hour.
 3. Choose how many archives to keep. The default is ten per library.
 4. Click **Back up now**. Wait for the ZIP filename, then check the sync status in Google Drive.
@@ -350,9 +353,10 @@ If a stricter rule conflicts with stored values or signs, update the affected ca
 
 ## Manage reference lists (after 0.2.0)
 
-Open **Reference lists** and choose a list. Enter one name per line. Move lines to change the order,
-or remove a line to stop suggesting that name. Click **Save**. Names must be unique regardless of
-case and can contain up to 120 characters. Editing a list leaves previous records unchanged.
+Open **Settings → Reference lists** and choose a list. Enter a name and click **Add** or press
+Enter. Use the pencil and **Apply** to edit an item. Drag items or use arrows to reorder them. Use
+the cross to remove an item. Click **Save**. Names must be unique regardless of case and can contain
+up to 120 characters. Editing a list leaves previous records unchanged.
 
 - **Manufacturers**, **Interfaces** and **Storage locations** supply the component editor.
   Interfaces and locations have built-in suggestions until you save your own list.
@@ -373,15 +377,16 @@ records or revisions can share it. Library backups include project photos and re
 
 ## Edit a slug (after 0.3.0)
 
-A slug identifies a component or category in CSV. Projects can have their own slugs too. Leave it
-blank for an automatic ID or enter up to 180 ASCII letters, digits, underscores and hyphens. Choose
-**Generate slug** to suggest a unique value from the name. Check the result before saving. Export
-fresh CSV files after changing a slug. Earlier exports may no longer match the record.
+New categories, projects and components get a slug as you type the name. DIYCat transliterates
+Russian and Ukrainian letters and adds a number for duplicate slugs. Renaming an existing record
+keeps its identifier. Use the pencil to edit the slug. Use the circular arrow to regenerate it. Use
+up to 180 ASCII letters, digits, underscores and hyphens. Export fresh CSV files after changing a
+slug. Earlier exports may no longer match the record.
 
 ## CSV exchange (after 0.2.0)
 
-Open a local library and select **CSV exchange** in the sidebar. Choose **Categories**,
-**Components** or **Single component**. For the last option, select a card.
+Open a local library and open **Settings → CSV import**. Choose **Categories**, **Components** or
+**Single component**. For the last option, select a card.
 
 ### Export
 

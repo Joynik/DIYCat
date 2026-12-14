@@ -779,3 +779,146 @@ dd {
     flex: 1;
     min-width: 0;
 }
+
+.metric,
+.stockBoard {
+    border: 1px solid var(--line);
+    border-radius: var(--mantine-radius-lg);
+    padding: var(--mantine-spacing-lg);
+    display: grid;
+    gap: var(--gap);
+    text-align: left;
+}
+.metric {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+}
+.metric svg {
+    grid-column: 2;
+    grid-row: 1/3;
+    align-self: start;
+    color: var(--mantine-color-bright);
+    background: var(--wash);
+    border-radius: var(--mantine-radius-md);
+    width: 40px;
+    height: 40px;
+    padding: var(--mantine-spacing-xs);
+}
+.metric strong,
+.stockBoard strong {
+    font-size: var(--mantine-font-size-xxl, 2rem);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+.metric:hover,
+.metric:focus-visible {
+    border-color: var(--mantine-color-brand-6);
+    background: var(--wash);
+}
+.stockBoard h2 {
+    font-size: var(--mantine-font-size-lg);
+}
+.inventoryBar {
+    display: flex;
+    border-radius: var(--mantine-radius-xl);
+    overflow: hidden;
+    height: var(--mantine-spacing-sm);
+}
+.inventoryLegend span:before {
+    content: "";
+    display: inline-block;
+    width: 0.65em;
+    height: 0.65em;
+    border-radius: 50%;
+    margin-right: 0.45em;
+}
+.inventoryBar span:first-child,
+.inventoryLegend span:first-child:before {
+    background: var(--mantine-color-teal-6);
+}
+.inventoryBar span:nth-child(2),
+.inventoryLegend span:nth-child(2):before {
+    background: var(--mantine-color-yellow-6);
+}
+.inventoryBar span:last-child,
+.inventoryLegend span:last-child:before {
+    background: var(--mantine-color-red-6);
+}
+.treeLine,
+.treeLine > button:not(.mantine-ActionIcon-root) {
+    display: flex;
+    align-items: center;
+    gap: var(--mantine-spacing-xs);
+    flex: 1;
+    min-width: 0;
+}
+.treeLine {
+    border-bottom: 1px solid var(--line);
+    min-height: 2.75rem;
+}
+.treeLine > button:not(.mantine-ActionIcon-root) {
+    padding: var(--mantine-spacing-xs);
+    border-radius: var(--mantine-radius-md);
+}
+.treeLine > button:hover {
+    background: var(--wash);
+}
+.treeLine b {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.treeLine svg {
+    flex: none;
+}
+.treeLine strong {
+    margin-inline-start: auto;
+}
+.leafMark {
+    flex: none;
+    width: var(--mantine-spacing-xl);
+    text-align: center;
+    color: var(--muted);
+}
+.activeMark {
+    color: var(--mantine-color-teal-6);
+}
+.paused {
+    color: var(--muted);
+}
+.slug input:read-only {
+    background: var(--panel);
+    cursor: default;
+}
+.listValue {
+    overflow-wrap: anywhere;
+}
+.fieldOrder.mantine-Accordion-root {
+    border: 0;
+    background: transparent;
+}
+.fieldOrder .mantine-Accordion-item {
+    border: 1px solid var(--line);
+    background: var(--mantine-color-body);
+    border-radius: var(--mantine-radius-md);
+    overflow: hidden;
+}
+.fieldOrder .mantine-Accordion-item[data-active] {
+    border-color: var(--mantine-color-brand-6);
+}
+.fieldOrder .mantine-Accordion-control:hover,
+.fieldOrder .mantine-Accordion-control[data-active] {
+    background: var(--wash);
+}
+.preferences .mantine-Tabs-list {
+    margin-bottom: var(--mantine-spacing-md);
+}
+.preferences .mantine-Tabs-panel > section:first-child {
+    border: 0;
+}
+.inventoryBar span {
+    flex: var(--count);
+}
+.treeLine {
+    padding-inline-start: min(calc(var(--depth, 0) * var(--mantine-spacing-xl)), 45%);
+}

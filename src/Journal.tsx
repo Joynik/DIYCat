@@ -31,8 +31,13 @@ export function useJournal(
         listing = kind === "project";
     const [q, set] = React.useState(() => journalDefaults(kind));
     const projects = React.useMemo(
-        () => new Map(entries.filter((e) => e.kind === "project").map((e) => [e.id, e.name])),
-        [entries],
+        () =>
+            new Map(
+                (active && kind === "expense" ? entries : [])
+                    .filter((e) => e.kind === "project")
+                    .map((e) => [e.id, e.name]),
+            ),
+        [active, kind, entries],
     );
     const reset = React.useCallback(() => set(journalDefaults(kind)), [kind]);
     const change = React.useMemo(() => {
@@ -98,11 +103,12 @@ export function useJournal(
         [active, purchase, listing, entries, rows, t],
     );
     const groups = React.useMemo(() => {
+        if (!active || category) return [];
         const used = unique(rows.map((e) => e.group));
         return listing
             ? Array.from(new Set([...reference(entries, "groups"), ...used].filter(Boolean)))
             : used;
-    }, [listing, entries, rows]);
+    }, [active, category, listing, entries, rows]);
     const projectOptions = React.useMemo(() => {
         const options = Array.from(projects, ([id, label]) => ({ value: String(id), label }));
         options.sort((a, b) => a.label.localeCompare(b.label));
@@ -228,6 +234,7 @@ export function useJournal(
         </Stack>
     );
     return {
+        filtered: Boolean(q.search.trim() || q.activity),
         controls,
         visible: result.visible,
         pager: (

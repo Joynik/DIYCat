@@ -4,7 +4,6 @@ import {
     MantineProvider,
     Modal,
     ScrollArea,
-    SegmentedControl,
     Select,
     Stack,
     TextInput,
@@ -14,12 +13,10 @@ import { invoke } from "@tauri-apps/api/core";
 import {
     ArrowDown,
     ArrowUp,
-    BookOpen,
     Boxes,
     ChevronLeft,
     ChevronRight,
     Copy,
-    FileSpreadsheet,
     Folder,
     House,
     LayoutGrid,
@@ -150,8 +147,11 @@ function App({
         [paths],
     );
     const definitions = React.useMemo(
-        () => ({ ...(!connected ? fields : {}), ...localFields(entries, connected ? parts : []) }),
-        [connected, entries, parts],
+        () => ({
+            ...(!connected ? fields : {}),
+            ...localFields(entries, connected ? parts : [], paths),
+        }),
+        [connected, entries, parts, paths],
     );
     const names = React.useMemo(() => Object.keys(definitions), [definitions]);
     const choices = React.useMemo(
@@ -328,20 +328,16 @@ function App({
     const stock = t("Stock", "Остаток", "Залишок");
     const category = t("Category", "Категория", "Категорія");
     const favorite = t("Favorites", "Избранное", "Обране");
-    const nav = [
-        House,
-        Microchip,
-        Boxes,
-        Folder,
-        ShoppingCart,
-        Receipt,
-        Notebook,
-        ArrowDown,
-        ArrowUp,
-        BookOpen,
-        FileSpreadsheet,
-    ];
-    const labels = React.useMemo(
+    const nav = [House, Microchip, Boxes, Folder, ShoppingCart, Receipt, Notebook] as const;
+    const focusPart = React.useCallback(
+        (value: number) => {
+            reset();
+            select(value);
+            navigate(1);
+        },
+        [reset],
+    );
+    const labels = React.useMemo<string[] & { length: typeof nav.length }>(
         () => [
             t("Overview", "Обзор", "Огляд"),
             title,
@@ -350,8 +346,6 @@ function App({
             t("Purchases", "Закупки", "Закупівлі"),
             t("Expenses", "Расходы", "Витрати"),
             t("Notes", "Заметки", "Нотатки"),
-            t("Reference lists", "Справочники", "Довідники"),
-            t("CSV exchange", "Обмен CSV", "Обмін CSV"),
         ],
         [t, title],
     );
@@ -368,18 +362,21 @@ function App({
             edit(null);
             markEditing(false);
             restart((v) => v + 1);
+            setCardExchange(false);
             navigate(pendingPage);
             requestPage(null);
         }
     }, [pendingPage]);
+    const [csvBusy, busyCsv] = useState(false);
     const [cardExchange, setCardExchange] = useState(false);
     const openCardCsv = React.useCallback(() => {
         setCardExchange(true);
-        navigate(8);
+        navigate(9);
     }, []);
     const go = React.useCallback(
         (event: React.MouseEvent<HTMLButtonElement>) => {
             const to = Number(event.currentTarget.value);
+            if (to === 9 && page === 9) return;
             if (draft || editing) {
                 requestPage(to);
             } else {
@@ -387,9 +384,12 @@ function App({
                 navigate(to);
             }
         },
-        [draft, editing],
+        [draft, editing, page],
     );
-    const setLanguage = React.useCallback((value: string) => pref({ lang: value }), [pref]);
+    const setLanguage = React.useCallback(
+        (value: string | null) => value && pref({ lang: value }),
+        [pref],
+    );
     const cancelEdit = React.useCallback(() => edit(null), []);
     const enterDemo = React.useCallback(() => ask(false), []);
     const chooseFolder = React.useCallback(
@@ -558,7 +558,7 @@ function App({
                 return false;
             }
             const adjusted = applyMovement(parts, prior, entry, entries);
-            if (adjusted.some((p) => p.stock < 0)) {
+            if (adjusted !== parts && adjusted.some((p) => p.stock < 0)) {
                 fail("stock");
                 return false;
             }
@@ -728,11 +728,20 @@ function App({
         [t, busy, draft, editing, createLibrary, existingLibrary],
     );
     const language = React.useMemo(
-        () => <SegmentedControl fullWidth data={languages} value={lang} onChange={setLanguage} />,
-        [lang, setLanguage],
+        () => (
+            <Select
+                aria-label={t("Language", "Язык", "Мова")}
+                allowDeselect={false}
+                data={languages}
+                value={lang}
+                onChange={setLanguage}
+            />
+        ),
+        [lang, setLanguage, t],
     );
+    const appearance = React.useMemo(() => theme(accent), [accent]);
     return (
-        <MantineProvider theme={theme(accent)} forceColorScheme={dark ? "dark" : "light"}>
+        <MantineProvider theme={appearance} forceColorScheme={dark ? "dark" : "light"}>
             <Modal
                 centered
                 opened={welcome}
@@ -803,7 +812,7 @@ function App({
                     {nav.map((Icon, i) => (
                         <button
                             key={labels[i]}
-                            disabled={editing && page === 8}
+                            disabled={csvBusy}
                             value={i}
                             data-on={page === i}
                             aria-current={page === i ? "page" : undefined}
@@ -825,7 +834,7 @@ function App({
                         value={9}
                         onClick={go}
                         data-on={page === 9}
-                        disabled={editing && page === 8}
+                        disabled={csvBusy}
                         aria-current={page === 9 ? "page" : undefined}
                         title={settingsTitle}
                         aria-label={settingsTitle}
@@ -878,23 +887,27 @@ function App({
                         save={saveEntry}
                         editing={markEditing}
                         language={language}
-                        locked={editing}
-                    />
-                ) : page === 8 ? (
-                    <Exchange
-                        paths={paths}
-                        key={connected}
-                        uuid={connected}
-                        parts={parts}
-                        t={t}
-                        initialMode={cardExchange ? "card" : "products"}
-                        selected={item?.id}
-                        editing={markEditing}
-                        refresh={refreshCatalog}
+                        locked={editing || csvBusy}
+                        initialCsv={cardExchange}
+                        exchange={
+                            <Exchange
+                                paths={paths}
+                                key={connected}
+                                uuid={connected}
+                                parts={parts}
+                                t={t}
+                                initialMode={cardExchange ? "card" : "products"}
+                                selected={item?.id}
+                                editing={busyCsv}
+                                refresh={refreshCatalog}
+                            />
+                        }
                     />
                 ) : page !== 1 ? (
                     <Workspace
                         prefs={prefs}
+                        focusPart={focusPart}
+                        paths={paths}
                         moveCategory={moveCategory}
                         saveNotes={saveNotes}
                         reorderNotes={reorderNotes}

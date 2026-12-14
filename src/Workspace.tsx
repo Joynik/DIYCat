@@ -9,25 +9,41 @@ import {
     SimpleGrid,
     Stack,
     Switch,
-    TagsInput,
+    Tooltip,
     Textarea,
     TextInput,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { invoke } from "@tauri-apps/api/core";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import {
+    Copy,
+    Plus,
+    Trash2,
+    Info,
+    Folder,
+    FolderOpen,
+    ChevronDown,
+    ChevronRight,
+    Microchip,
+    Layers,
+    ShoppingCart,
+    CircleCheck,
+    CirclePause,
+} from "lucide-react";
 import * as React from "react";
 
-import { categories, fields, type Part } from "./catalog";
+import { categories, type Part } from "./catalog";
 import { CategoryRow } from "./CategoryRow";
 import { Details, OrderLinks } from "./Details";
 import { Gallery } from "./Gallery";
 import { useJournal } from "./Journal";
 import {
     categoryKey,
+    categoryTotals,
+    inventory,
+    treePage,
     categoryLabel,
     type CategoryMove,
-    categoryPaths,
     copyPosition,
     emptyEntry,
     emptyLine,
@@ -44,7 +60,7 @@ import {
 } from "./ledger";
 import { EmptyPanel } from "./Preferences";
 import { PurchaseItems } from "./PurchaseItems";
-import { References } from "./References";
+
 import { type AskRemoval, RemoveButton } from "./RemovalDialog";
 import { SlugField } from "./SlugField";
 import { SortRow } from "./SortRow";
@@ -57,6 +73,8 @@ import { Photo, Picture, Tool, type Translate, translate } from "./ui";
 const addIcon = <Plus size={16} />;
 const currencies = ["UAH", "USD", "EUR", "CNY"];
 type Props = {
+    focusPart: (id: number) => void;
+    paths: Map<string, Entry[]>;
     prefs: Preferences;
     moveCategory: (move: CategoryMove) => void;
     saveNotes: (notes: Entry[]) => Promise<boolean>;
@@ -284,6 +302,7 @@ function Position({
 }
 
 function EntryForm({
+    paths,
     prefs,
     rates,
     offline,
@@ -300,7 +319,7 @@ function EntryForm({
     done: () => void;
     rates: Rates | null;
     offline: boolean;
-} & Pick<Props, "prefs" | "t" | "parts" | "entries" | "save">) {
+} & Pick<Props, "paths" | "prefs" | "t" | "parts" | "entries" | "save">) {
     const [busy, setBusy] = React.useState(false);
     const lists = React.useMemo(
         () => ({
@@ -351,7 +370,10 @@ function EntryForm({
         },
     });
     const { getInputProps: props, values: v, setFieldValue } = form;
-    const peers = React.useMemo(() => entries.filter((row) => row.kind === kind), [entries, kind]);
+    const peers = React.useMemo(
+        () => (project || category ? entries.filter((row) => row.kind === kind) : []),
+        [entries, kind, project, category],
+    );
     const setSlug = React.useCallback(
         (value: string) => setFieldValue("slug", value),
         [setFieldValue],
@@ -413,16 +435,16 @@ function EntryForm({
         },
         [setFieldValue],
     );
-    const paths = React.useMemo(() => categoryPaths(entries), [entries]);
+
     const parents = React.useMemo(
         () =>
-            Array.from(paths.values())
+            (category ? Array.from(paths.values()) : [])
                 .filter((path) => !path.some((row) => row.id === initial.id))
                 .map((path) => ({
                     label: categoryLabel(path) ?? "",
                     value: String(path.at(-1)?.id),
                 })),
-        [paths, initial.id],
+        [paths, initial.id, category],
     );
     const parent = entries.find((row) => row.id === v.parent);
     const inherited = parent
@@ -476,19 +498,19 @@ function EntryForm({
             })),
         [v.lines, setFieldValue],
     );
-    const available = React.useMemo(
-        () =>
-            parts
-                .filter((p) => !v.lines.some((line) => line.component === p.id))
-                .map((p) => ({ label: p.name + " · " + p.stock, value: String(p.id) })),
-        [parts, v.lines],
-    );
+    const available = React.useMemo(() => {
+        if (!project && !expense && !purchase) return [];
+        const used = new Set(v.lines.map((line) => line.component));
+        return parts
+            .filter((p) => !used.has(p.id))
+            .map((p) => ({ label: p.name + " · " + p.stock, value: String(p.id) }));
+    }, [parts, v.lines, project, expense, purchase]);
     const projects = React.useMemo(
         () =>
-            entries
+            (expense ? entries : [])
                 .filter((e) => e.kind === "project")
                 .map((e) => ({ label: e.name, value: String(e.id) })),
-        [entries],
+        [expense, entries],
     );
     const choices = React.useMemo(
         () =>
@@ -642,13 +664,11 @@ function EntryForm({
                     </small>
                 )}
                 {category && (
-                    <TagsInput
-                        label={t(
-                            "Specification names · Enter to add",
-                            "Характеристики · Enter для добавления",
-                            "Характеристики · Enter для додавання",
-                        )}
-                        {...props("fields")}
+                    <FieldAdd
+                        names={v.fields}
+                        change={reorderFields}
+                        error={form.errors.fields}
+                        t={t}
                     />
                 )}
                 {category && v.fields.length > 0 && (
@@ -802,6 +822,8 @@ function NotesForm({
 }
 
 export function Workspace({
+    paths,
+    focusPart,
     moveCategory,
     prefs,
     saveNotes,
@@ -828,7 +850,7 @@ export function Workspace({
     const [offline, markOffline] = React.useState(false);
     React.useEffect(() => {
         let live = true;
-        if (desktop && (kind === "purchase" || page === 0)) {
+        if (desktop && (kind === "purchase" || draft?.kind === "purchase")) {
             void invoke<Rates>("rates")
                 .then((data) => {
                     if (live) {
@@ -845,7 +867,7 @@ export function Workspace({
         return () => {
             live = false;
         };
-    }, [kind, page]);
+    }, [kind, draft?.kind]);
     const rates = React.useMemo(() => {
         if (!quote && !prefs.usd && !prefs.eur) {
             return null;
@@ -905,7 +927,6 @@ export function Workspace({
         (event: React.MouseEvent<HTMLButtonElement>) => navigate(Number(event.currentTarget.value)),
         [navigate],
     );
-    const paths = React.useMemo(() => categoryPaths(entries), [entries]);
     const rows = React.useMemo(() => {
         const selected =
             kind === "category"
@@ -921,7 +942,10 @@ export function Workspace({
         }
         return selected;
     }, [entries, kind, paths, demoMode, t]);
-    const dashboard = React.useMemo(() => (page === 0 ? overview(entries) : null), [entries, page]);
+    const dashboard = React.useMemo(
+        () => (page === 0 ? { ...overview(entries), ...inventory(parts) } : null),
+        [entries, page, parts],
+    );
     const journal = useJournal(
         entries,
         rows,
@@ -937,6 +961,7 @@ export function Workspace({
     const renderComposition = React.useCallback(
         (project: Entry, finish: () => void) => (
             <EntryForm
+                paths={paths}
                 composition
                 initial={project}
                 done={finish}
@@ -949,20 +974,20 @@ export function Workspace({
                 save={save}
             />
         ),
-        [entries, parts, prefs, save, t],
+        [entries, parts, prefs, save, t, paths],
     );
-    if (kind === "reference") {
-        return (
-            <References
-                entries={entries}
-                t={t}
-                save={save}
-                editing={editing}
-                title={labels[page]}
-            />
-        );
-    }
-
+    const [folded, fold] = React.useState(new Set<number>());
+    const tree = React.useMemo(
+        () =>
+            kind === "category"
+                ? {
+                      counts: categoryTotals(parts, paths),
+                      parents: new Set(rows.map((e) => e.parent)),
+                  }
+                : null,
+        [parts, paths, rows, kind],
+    );
+    const visible = tree ? treePage(journal.visible, paths) : journal.visible;
     return (
         <ScrollArea className="catalogScroll">
             <main className="workspace">
@@ -970,6 +995,7 @@ export function Workspace({
                     <NotesForm rows={rows} saveNotes={saveNotes} done={done} t={t} />
                 ) : draft ? (
                     <EntryForm
+                        paths={paths}
                         prefs={prefs}
                         rates={rates}
                         offline={offline}
@@ -1004,31 +1030,141 @@ export function Workspace({
                         )}
                         {dashboard && (
                             <>
-                                <div className="summary">
-                                    {t("Units in stock", "Всего на складе", "Всього на складі")} ·{" "}
-                                    {parts.reduce((n, p) => n + p.stock, 0)}
-                                </div>
-                                <Group>
-                                    <b>
-                                        {t(
-                                            "Active projects",
-                                            "Активные проекты",
-                                            "Активні проєкти",
-                                        )}{" "}
-                                        · {dashboard.active}
-                                    </b>
-                                    {Array.from(dashboard.stages, ([key, n]) => (
-                                        <small key={key}>
-                                            <Stage
-                                                entries={entries}
-                                                kind="projects"
-                                                value={key}
-                                                t={t}
-                                            />{" "}
-                                            · {n}
-                                        </small>
+                                <SimpleGrid cols={{ base: 1, sm: 3 }}>
+                                    {[
+                                        {
+                                            icon: Microchip,
+                                            label: labels[1],
+                                            value: parts.length,
+                                            to: 1,
+                                        },
+                                        {
+                                            icon: Layers,
+                                            label: t(
+                                                "Active projects",
+                                                "Активные проекты",
+                                                "Активні проєкти",
+                                            ),
+                                            value: dashboard.active,
+                                            to: 3,
+                                        },
+                                        {
+                                            icon: ShoppingCart,
+                                            label: t(
+                                                "Awaiting receipt",
+                                                "Ожидают получения",
+                                                "Очікують отримання",
+                                            ),
+                                            value: dashboard.pending,
+                                            to: 4,
+                                        },
+                                    ].map(({ icon: Icon, label, value, to }) => (
+                                        <button className="metric" key={to} value={to} onClick={go}>
+                                            <Icon />
+                                            <span>{label}</span>
+                                            <strong>{value}</strong>
+                                        </button>
                                     ))}
-                                </Group>
+                                </SimpleGrid>
+                                <section className="stockBoard">
+                                    <Group justify="space-between">
+                                        <h2>
+                                            {t(
+                                                "Units in stock",
+                                                "Всего на складе",
+                                                "Всього на складі",
+                                            )}
+                                        </h2>
+                                        <strong>{dashboard.units.toLocaleString()}</strong>
+                                    </Group>
+                                    {parts.length > 0 ? (
+                                        <>
+                                            <div className="inventoryBar" aria-hidden="true">
+                                                {[
+                                                    dashboard.available,
+                                                    dashboard.low,
+                                                    dashboard.empty,
+                                                ].map((n, i) => (
+                                                    <span
+                                                        key={i}
+                                                        style={
+                                                            { "--count": n } as React.CSSProperties
+                                                        }
+                                                    />
+                                                ))}
+                                            </div>
+                                            <Group className="inventoryLegend">
+                                                <span>
+                                                    {t("5+ units", "От 5 шт.", "Від 5 шт.")} ·{" "}
+                                                    {dashboard.available}
+                                                </span>
+                                                <span>
+                                                    {t("1–4 units", "1–4 шт.", "1–4 шт.")} ·{" "}
+                                                    {dashboard.low}
+                                                </span>
+                                                <span>
+                                                    {t(
+                                                        "Out of stock",
+                                                        "Нет в наличии",
+                                                        "Немає в наявності",
+                                                    )}{" "}
+                                                    · {dashboard.empty}
+                                                </span>
+                                            </Group>
+                                        </>
+                                    ) : (
+                                        <Button variant="default" value="1" onClick={go}>
+                                            {t(
+                                                "Open components",
+                                                "Перейти к компонентам",
+                                                "Перейти до компонентів",
+                                            )}
+                                        </Button>
+                                    )}
+                                </section>
+                                {dashboard.shortage.length > 0 && (
+                                    <Stack gap="xs">
+                                        <b>
+                                            {t(
+                                                "Running low",
+                                                "Требуют пополнения",
+                                                "Потребують поповнення",
+                                            )}
+                                        </b>
+                                        {dashboard.shortage.map((p) => (
+                                            <button
+                                                key={p.id}
+                                                className="record"
+                                                onClick={() => focusPart(p.id)}
+                                            >
+                                                <b>{p.name}</b>
+                                                <Group>
+                                                    <span>{p.location}</span>
+                                                    <strong>{p.stock}</strong>
+                                                    <ChevronRight size={16} />
+                                                </Group>
+                                            </button>
+                                        ))}
+                                    </Stack>
+                                )}
+                                {Array.from(dashboard.stages.values()).some(Boolean) && (
+                                    <Group>
+                                        <b>{labels[3]}</b>
+                                        {Array.from(dashboard.stages, ([key, n]) =>
+                                            n > 0 ? (
+                                                <span key={key}>
+                                                    <Stage
+                                                        entries={entries}
+                                                        kind="projects"
+                                                        value={key}
+                                                        t={t}
+                                                    />{" "}
+                                                    · {n}
+                                                </span>
+                                            ) : null,
+                                        )}
+                                    </Group>
+                                )}
                                 {dashboard.pending > 0 && (
                                     <>
                                         <b>
@@ -1066,182 +1202,234 @@ export function Workspace({
                                         ))}
                                     </>
                                 )}
-                                {labels.slice(1).map((label, i) => (
-                                    <button
-                                        className="record"
-                                        key={label}
-                                        value={i + 1}
-                                        onClick={go}
-                                    >
-                                        <b>{label}</b>
-                                        <strong>
-                                            {i === 0
-                                                ? parts.length
-                                                : entries.filter((e) => e.kind === sections[i + 1])
-                                                      .length +
-                                                  (i === 1 && demoMode ? categories.length : 0)}
-                                        </strong>
-                                    </button>
-                                ))}
                             </>
                         )}
                         {kind && !rows.length && !(demoMode && kind === "category") && (
                             <EmptyPanel t={t} page={page} action={create} />
                         )}
                         {journal.controls}
-                        {!items &&
-                            journal.visible.map((e, index) => {
-                                if (demoMode && kind === "category" && e.id < 0) {
-                                    const c = categories[-e.id - 1];
-                                    return (
-                                        <section key={c} className="record">
-                                            <div>
-                                                <b>{translate(t, c)}</b>
-                                                <small>
-                                                    {fields[c]
-                                                        .map((f) => translate(t, f))
-                                                        .join(" · ")}
-                                                </small>
-                                            </div>
-                                            <strong>
-                                                {parts.filter((p) => p.category === c).length}
-                                            </strong>
-                                        </section>
-                                    );
-                                }
-                                const content = (
-                                    <>
-                                        <button value={e.id} className="record" onClick={open}>
-                                            <div>
-                                                {e.kind === "project" && e.photos.length > 0 && (
-                                                    <Picture
-                                                        src={e.photos[0]}
-                                                        width={64}
-                                                        height={64}
-                                                        alt={e.name}
-                                                    />
-                                                )}
-                                                <b>
-                                                    {kind === "category"
-                                                        ? categoryLabel(paths.get(categoryKey(e)))
-                                                        : e.name}
-                                                </b>
-                                                {e.status && (
-                                                    <>
-                                                        {" "}
-                                                        ·{" "}
-                                                        <Stage
-                                                            entries={entries}
-                                                            kind={
-                                                                e.kind === "purchase"
-                                                                    ? "purchases"
-                                                                    : "projects"
-                                                            }
-                                                            value={e.status}
-                                                            t={t}
-                                                        />
-                                                    </>
-                                                )}
-                                                <small>
-                                                    {[
-                                                        e.inactive && kind === "category"
-                                                            ? t(
-                                                                  "Inactive",
-                                                                  "Неактивна",
-                                                                  "Неактивна",
-                                                              )
-                                                            : "",
-                                                        e.inactive && kind === "project"
-                                                            ? t(
-                                                                  "Inactive",
-                                                                  "Неактивен",
-                                                                  "Неактивний",
-                                                              )
-                                                            : "",
-                                                        e.group,
-                                                        e.number,
-                                                        e.kind === "category" ? "" : e.date,
-
-                                                        entries.find(
-                                                            (project) => project.id === e.project,
-                                                        )?.name,
-                                                    ]
-                                                        .filter(Boolean)
-                                                        .join(" · ")}
-                                                </small>
-                                                {e.lines.map((line) => (
-                                                    <div key={line.lineId || line.component}>
+                        {!items && (
+                            <Stack gap={tree ? "xs" : "md"}>
+                                {visible.map((e, index) => {
+                                    if (tree) {
+                                        if (e.id < 0) {
+                                            const c = categories[-e.id - 1];
+                                            return (
+                                                <div className="treeLine" key={c}>
+                                                    <Folder size={18} />
+                                                    <b>{translate(t, c)}</b>
+                                                    <strong>
                                                         {
-                                                            parts.find(
-                                                                (p) => p.id === line.component,
-                                                            )?.name
-                                                        }{" "}
-                                                        × {line.quantity}
-                                                    </div>
-                                                ))}
-                                                {e.fields.join(" · ")}
-                                                <p>{e.notes}</p>
-                                            </div>
-                                            <strong>
-                                                {kind === "purchase"
-                                                    ? orderTotal(e, prefs, rates)
-                                                    : kind === "category"
-                                                      ? parts.filter((p) =>
-                                                            paths
-                                                                .get(p.category)
-                                                                ?.some((row) => row.id === e.id),
-                                                        ).length
-                                                      : "›"}
-                                            </strong>
-                                        </button>
-                                        {e.kind === "project" && (
-                                            <Details
-                                                project={e}
-                                                projectEditor={renderComposition}
-                                                parts={parts}
+                                                            parts.filter((p) => p.category === c)
+                                                                .length
+                                                        }
+                                                    </strong>
+                                                </div>
+                                            );
+                                        }
+                                        const path = paths.get(categoryKey(e)) ?? [e];
+                                        if (
+                                            !journal.filtered &&
+                                            path.some(
+                                                (node) => node.id !== e.id && folded.has(node.id),
+                                            )
+                                        )
+                                            return null;
+                                        const branch = tree.parents.has(e.id);
+                                        const closed = !journal.filtered && folded.has(e.id);
+                                        const status = e.inactive
+                                            ? t("Inactive", "Неактивна", "Неактивна")
+                                            : t("Active", "Активна", "Активна");
+                                        const Status = e.inactive ? CirclePause : CircleCheck;
+                                        return (
+                                            <CategoryRow
+                                                key={e.id}
+                                                entry={e}
+                                                paths={paths}
                                                 entries={entries}
+                                                save={moveCategory}
                                                 t={t}
-                                            />
-                                        )}
-                                        {(e.kind === "category" ||
-                                            e.kind === "project" ||
-                                            e.kind === "expense" ||
-                                            e.kind === "purchase" ||
-                                            e.kind === "note") && (
-                                            <RemoveButton record={e} ask={askRemoval} t={t} />
-                                        )}
-                                    </>
-                                );
-                                if (e.kind === "category") {
-                                    return (
-                                        <CategoryRow
+                                            >
+                                                <div
+                                                    className="treeLine"
+                                                    style={
+                                                        {
+                                                            "--depth": path.length - 1,
+                                                        } as React.CSSProperties
+                                                    }
+                                                >
+                                                    {branch && !journal.filtered ? (
+                                                        <Tool
+                                                            icon={
+                                                                closed ? ChevronRight : ChevronDown
+                                                            }
+                                                            label={
+                                                                (closed
+                                                                    ? t(
+                                                                          "Expand",
+                                                                          "Развернуть",
+                                                                          "Розгорнути",
+                                                                      )
+                                                                    : t(
+                                                                          "Collapse",
+                                                                          "Свернуть",
+                                                                          "Згорнути",
+                                                                      )) +
+                                                                " · " +
+                                                                e.name
+                                                            }
+                                                            click={() =>
+                                                                fold((prev) => {
+                                                                    const next = new Set(prev);
+                                                                    if (next.has(e.id))
+                                                                        next.delete(e.id);
+                                                                    else next.add(e.id);
+                                                                    return next;
+                                                                })
+                                                            }
+                                                        />
+                                                    ) : (
+                                                        <span className="leafMark">
+                                                            {path.length > 1 ? "└" : ""}
+                                                        </span>
+                                                    )}
+                                                    <button
+                                                        value={e.id}
+                                                        onClick={open}
+                                                        title={e.name}
+                                                    >
+                                                        {branch && !closed ? (
+                                                            <FolderOpen size={18} />
+                                                        ) : (
+                                                            <Folder size={18} />
+                                                        )}
+                                                        <b>{e.name}</b>
+                                                        <Tooltip label={status}>
+                                                            <Status
+                                                                aria-label={status}
+                                                                size={16}
+                                                                className={
+                                                                    e.inactive
+                                                                        ? "paused"
+                                                                        : "activeMark"
+                                                                }
+                                                            />
+                                                        </Tooltip>
+                                                        <strong>
+                                                            {tree.counts.get(e.id) ?? 0}
+                                                        </strong>
+                                                    </button>
+                                                </div>
+                                                <RemoveButton record={e} ask={askRemoval} t={t} />
+                                            </CategoryRow>
+                                        );
+                                    }
+                                    const content = (
+                                        <>
+                                            <button value={e.id} className="record" onClick={open}>
+                                                <div>
+                                                    {e.kind === "project" &&
+                                                        e.photos.length > 0 && (
+                                                            <Picture
+                                                                src={e.photos[0]}
+                                                                width={64}
+                                                                height={64}
+                                                                alt={e.name}
+                                                            />
+                                                        )}
+                                                    <b>{e.name}</b>
+                                                    {e.status && (
+                                                        <>
+                                                            {" "}
+                                                            ·{" "}
+                                                            <Stage
+                                                                entries={entries}
+                                                                kind={
+                                                                    e.kind === "purchase"
+                                                                        ? "purchases"
+                                                                        : "projects"
+                                                                }
+                                                                value={e.status}
+                                                                t={t}
+                                                            />
+                                                        </>
+                                                    )}
+                                                    <small>
+                                                        {[
+                                                            e.inactive && kind === "project"
+                                                                ? t(
+                                                                      "Inactive",
+                                                                      "Неактивен",
+                                                                      "Неактивний",
+                                                                  )
+                                                                : "",
+                                                            e.group,
+                                                            e.number,
+                                                            e.kind === "category" ? "" : e.date,
+
+                                                            entries.find(
+                                                                (project) =>
+                                                                    project.id === e.project,
+                                                            )?.name,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(" · ")}
+                                                    </small>
+                                                    {e.lines.map((line) => (
+                                                        <div key={line.lineId || line.component}>
+                                                            {
+                                                                parts.find(
+                                                                    (p) => p.id === line.component,
+                                                                )?.name
+                                                            }{" "}
+                                                            × {line.quantity}
+                                                        </div>
+                                                    ))}
+                                                    {e.fields.join(" · ")}
+                                                    <p>{e.notes}</p>
+                                                </div>
+                                                <strong>
+                                                    {kind === "purchase"
+                                                        ? orderTotal(e, prefs, rates)
+                                                        : "›"}
+                                                </strong>
+                                            </button>
+                                            {e.kind === "project" && (
+                                                <Details
+                                                    project={e}
+                                                    projectEditor={renderComposition}
+                                                    parts={parts}
+                                                    entries={entries}
+                                                    t={t}
+                                                />
+                                            )}
+                                            {(e.kind === "category" ||
+                                                e.kind === "project" ||
+                                                e.kind === "expense" ||
+                                                e.kind === "purchase" ||
+                                                e.kind === "note") && (
+                                                <RemoveButton record={e} ask={askRemoval} t={t} />
+                                            )}
+                                        </>
+                                    );
+                                    return e.kind === "note" ? (
+                                        <SortRow
                                             key={e.id}
-                                            entry={e}
-                                            paths={paths}
-                                            entries={entries}
-                                            save={moveCategory}
+                                            rows={rows}
+                                            index={index}
+                                            save={reorderNotes}
                                             t={t}
                                         >
                                             {content}
-                                        </CategoryRow>
+                                        </SortRow>
+                                    ) : (
+                                        <div className="recordActions" key={e.id}>
+                                            {content}
+                                        </div>
                                     );
-                                }
-                                return e.kind === "note" ? (
-                                    <SortRow
-                                        key={e.id}
-                                        rows={rows}
-                                        index={index}
-                                        save={reorderNotes}
-                                        t={t}
-                                    >
-                                        {content}
-                                    </SortRow>
-                                ) : (
-                                    <div className="recordActions" key={e.id}>
-                                        {content}
-                                    </div>
-                                );
-                            })}
+                                })}
+                            </Stack>
+                        )}
                         {journal.pager}
                     </Stack>
                 )}
@@ -1252,5 +1440,91 @@ export function Workspace({
                 )}
             </main>
         </ScrollArea>
+    );
+}
+
+function FieldAdd({
+    names,
+    change,
+    t,
+    error,
+}: {
+    names: string[];
+    change: (names: string[]) => void;
+    t: Translate;
+    error: React.ReactNode;
+}) {
+    const [value, set] = React.useState("");
+    const [invalid, fail] = React.useState(false);
+    const add = () => {
+        const name = value.trim();
+        if (!name || names.some((n) => n.toLowerCase() === name.toLowerCase())) {
+            fail(true);
+            return;
+        }
+        change([...names, name]);
+        set("");
+        fail(false);
+    };
+    const hint = t(
+        "Press Enter or click + to add a specification. Expand a row to configure it.",
+        "Нажмите Enter или + для добавления. Откройте строку для настройки характеристики.",
+        "Натисніть Enter або + для додавання. Відкрийте рядок для налаштування характеристики.",
+    );
+    return (
+        <Stack gap="xs">
+            <Group gap="xs">
+                <b>{t("Specifications", "Характеристики", "Характеристики")}</b>
+                <Tooltip
+                    label={hint}
+                    multiline
+                    w={260}
+                    events={{ hover: true, focus: true, touch: true }}
+                >
+                    <button type="button" aria-label={hint}>
+                        <Info size={16} />
+                    </button>
+                </Tooltip>
+            </Group>
+            <TextInput
+                aria-label={t(
+                    "Specification name",
+                    "Название характеристики",
+                    "Назва характеристики",
+                )}
+                placeholder={t("e.g. Voltage", "Например, напряжение", "Наприклад, напруга")}
+                value={value}
+                onChange={(e) => {
+                    set(e.currentTarget.value);
+                    fail(false);
+                }}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        add();
+                    }
+                }}
+                rightSection={
+                    <Tool
+                        icon={Plus}
+                        label={t(
+                            "Add specification",
+                            "Добавить характеристику",
+                            "Додати характеристику",
+                        )}
+                        click={add}
+                    />
+                }
+                error={
+                    invalid
+                        ? t(
+                              "Enter a unique name",
+                              "Введите уникальное название",
+                              "Введіть унікальну назву",
+                          )
+                        : error
+                }
+            />
+        </Stack>
     );
 }

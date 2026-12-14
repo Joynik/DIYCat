@@ -7,7 +7,6 @@ export const sections: Record<number, Kind> = {
     4: "purchase",
     5: "expense",
     6: "note",
-    7: "reference",
 };
 export const emptyLine = {
     component: -1,
@@ -87,6 +86,12 @@ export function applyMovement(
     next: Entry,
     entries: Entry[] = [],
 ) {
+    if (
+        next.kind !== "purchase" &&
+        next.kind !== "expense" &&
+        !(next.kind === "reference" && next.name === "purchases")
+    )
+        return parts;
     const amounts = new Map<number, number>();
     const receipts = receiptStages(entries);
     function add(record: Entry, sign: number, movement = delta(record, receipts)) {
@@ -164,9 +169,13 @@ export function categoryLabel(path: Entry[] | undefined) {
     return path?.map((row) => row.name).join(" › ");
 }
 // Older local cards can predate editable categories. Preserve their field names in memory.
-export function localFields(entries: Entry[], parts: Part[]): Record<string, string[]> {
+export function localFields(
+    entries: Entry[],
+    parts: Part[],
+    paths = categoryPaths(entries),
+): Record<string, string[]> {
     const schema = new Map<string, Set<string>>();
-    for (const [name, path] of categoryPaths(entries)) {
+    for (const [name, path] of paths) {
         schema.set(name, new Set(path.flatMap((row) => row.fields)));
     }
     for (const part of parts) {
@@ -388,4 +397,38 @@ export function overview(entries: Entry[]) {
         pending: pending.length,
         recent: pending.slice(0, 5),
     };
+}
+
+export function treePage(matches: Entry[], paths: Map<string, Entry[]>) {
+    const result = new Map<number, Entry>();
+    for (const row of matches) {
+        if (row.id >= 0)
+            for (const node of paths.get(categoryKey(row)) ?? []) result.set(node.id, node);
+        result.set(row.id, row);
+    }
+    return Array.from(result.values());
+}
+export function categoryTotals(parts: Part[], paths: Map<string, Entry[]>) {
+    const totals = new Map<number, number>();
+    for (const part of parts)
+        for (const node of paths.get(part.category) ?? [])
+            totals.set(node.id, (totals.get(node.id) ?? 0) + 1);
+    return totals;
+}
+export function inventory(parts: Part[]) {
+    const shortage: Part[] = [];
+    let units = 0,
+        low = 0,
+        empty = 0;
+    for (const p of parts) {
+        units += p.stock;
+        if (p.stock < 5 && p.active && (shortage.length < 5 || p.stock < shortage[4].stock)) {
+            const i = shortage.findIndex((row) => row.stock > p.stock);
+            shortage.splice(i < 0 ? shortage.length : i, 0, p);
+            if (shortage.length > 5) shortage.pop();
+        }
+        if (p.stock === 0) empty++;
+        else if (p.stock < 5) low++;
+    }
+    return { units, low, empty, shortage, available: parts.length - low - empty };
 }

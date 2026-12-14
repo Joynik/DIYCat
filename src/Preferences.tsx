@@ -1,13 +1,5 @@
-import {
-    Button,
-    ColorInput,
-    Group,
-    Popover,
-    ScrollArea,
-    Select,
-    Stack,
-    Textarea,
-} from "@mantine/core";
+import { References, ValueList } from "./References";
+import { Button, ColorInput, Group, Popover, ScrollArea, Select, Stack, Tabs } from "@mantine/core";
 import {
     Archive,
     Boxes,
@@ -238,6 +230,7 @@ type Options = {
 };
 function StatusEditor({ t, parts, entries, save, editing }: Options) {
     const [draft, set] = React.useState<Entry | null>(null);
+    const [pending, setPending] = React.useState(false);
     const [text, update] = React.useState("");
     const kinds: StatusKind[] = ["components", "projects", "purchases"];
     const open = React.useCallback(
@@ -257,10 +250,6 @@ function StatusEditor({ t, parts, entries, save, editing }: Options) {
             editing(true);
         },
         [entries, editing],
-    );
-    const change = React.useCallback(
-        (e: React.ChangeEvent<HTMLTextAreaElement>) => update(e.currentTarget.value),
-        [],
     );
     const close = React.useCallback(() => {
         set(null);
@@ -303,11 +292,21 @@ function StatusEditor({ t, parts, entries, save, editing }: Options) {
         const after = applyMovement(parts, undefined, next, entries);
         return {
             next,
-            changes: after.flatMap((p, i) =>
-                p.stock === parts[i].stock
+            changes:
+                after === parts
                     ? []
-                    : [{ id: p.id, name: p.name, before: parts[i].stock, after: p.stock }],
-            ),
+                    : after.flatMap((p, i) =>
+                          p.stock === parts[i].stock
+                              ? []
+                              : [
+                                    {
+                                        id: p.id,
+                                        name: p.name,
+                                        before: parts[i].stock,
+                                        after: p.stock,
+                                    },
+                                ],
+                      ),
         };
     }, [draft, fields, entries, parts]);
     const submit = React.useCallback(async () => {
@@ -325,24 +324,25 @@ function StatusEditor({ t, parts, entries, save, editing }: Options) {
         <Stack>
             {draft ? (
                 <>
-                    <Textarea
+                    <ValueList
+                        pending={setPending}
+                        t={t}
                         label={label(draft.name)}
                         description={
                             draft.name === "purchases"
                                 ? t(
-                                      "One stage per line. Receipt settings also affect existing orders.",
-                                      "По одному этапу в строке. Изменения влияют и на старые закупки.",
-                                      "Один етап у рядку. Зміни впливають і на попередні закупівлі.",
+                                      "Receipt settings also affect existing orders.",
+                                      "Изменения влияют и на старые закупки.",
+                                      "Зміни впливають і на попередні закупівлі.",
                                   )
                                 : t(
-                                      "One status per line. Clear the default to use the first.",
-                                      "По одному статусу в строке. Без явного выбора используется первый.",
-                                      "По одному статусу в рядку. Без явного вибору використовується перший.",
+                                      "Clear the default to use the first.",
+                                      "Без явного выбора используется первый.",
+                                      "Без явного вибору використовується перший.",
                                   )
                         }
                         value={text}
-                        onChange={change}
-                        rows={5}
+                        onChange={update}
                         error={
                             !fields?.length
                                 ? t(
@@ -389,7 +389,7 @@ function StatusEditor({ t, parts, entries, save, editing }: Options) {
                         <Button variant="default" onClick={close}>
                             {t("Cancel", "Отмена", "Скасувати")}
                         </Button>
-                        <Button onClick={submit} disabled={!fields?.length}>
+                        <Button onClick={submit} disabled={pending || !fields?.length}>
                             {t("Save", "Сохранить", "Зберегти")}
                         </Button>
                     </Group>
@@ -422,6 +422,8 @@ export function PreferencesPage({
     actions,
     locked,
     language,
+    exchange,
+    initialCsv,
     ...opts
 }: Options &
     LocalProps & {
@@ -431,64 +433,101 @@ export function PreferencesPage({
         actions: React.ReactNode;
         locked: boolean;
         language: React.ReactNode;
+        exchange: React.ReactNode;
+        initialCsv: boolean;
     }) {
     const { t } = opts;
     return (
         <ScrollArea className="catalogScroll">
             <main className="preferences">
                 <h1>{title}</h1>
-                <section>
-                    <h2>
-                        <Languages />
-                        {t("Language", "Язык", "Мова")}
-                    </h2>
-                    {language}
-                </section>
-                <section>
-                    <h2>
-                        <Database />
-                        {t("Library", "Библиотека", "Бібліотека")}
-                    </h2>
-                    <Stack>
-                        <p>
-                            {path ||
-                                t(
-                                    "Demo · changes are temporary",
-                                    "Демо без сохранения",
-                                    "Демо без збереження",
+                <Tabs defaultValue={initialCsv ? "csv" : "interface"} keepMounted={false}>
+                    <Tabs.List>
+                        {[
+                            ["interface", t("Interface", "Интерфейс", "Інтерфейс")],
+                            ["library", t("Library", "Библиотека", "Бібліотека")],
+                            ["backup", t("Backups", "Резервные копии", "Резервні копії")],
+                            ["lists", t("Reference lists", "Справочники", "Довідники")],
+                            ["status", t("Statuses", "Статусы", "Статуси")],
+                            ["csv", t("CSV import", "Импорт CSV", "Імпорт CSV")],
+                        ].map(([key, label]) => (
+                            <Tabs.Tab key={key} value={key} disabled={locked}>
+                                {label}
+                            </Tabs.Tab>
+                        ))}
+                    </Tabs.List>
+                    <Tabs.Panel value="interface">
+                        <section>
+                            <h2>
+                                <Languages />
+                                {t("Language", "Язык", "Мова")}
+                            </h2>
+                            {language}
+                        </section>
+                        <LocalOptions t={t} prefs={prefs} pref={pref} />
+                    </Tabs.Panel>
+                    <Tabs.Panel value="library">
+                        <section>
+                            <h2>
+                                <Database />
+                                {t("Library", "Библиотека", "Бібліотека")}
+                            </h2>
+                            <Stack>
+                                <p>
+                                    {path ||
+                                        t(
+                                            "Demo · changes are temporary",
+                                            "Демо без сохранения",
+                                            "Демо без збереження",
+                                        )}
+                                </p>
+                                {desktop && actions}
+                                {desktop && connected && (
+                                    <MediaCheck
+                                        key={connected}
+                                        uuid={connected}
+                                        t={t}
+                                        locked={locked}
+                                    />
                                 )}
-                        </p>
-                        {desktop && actions}
-                        {desktop && connected && (
-                            <MediaCheck key={connected} uuid={connected} t={t} locked={locked} />
-                        )}
-                    </Stack>
-                </section>
-                <section>
-                    <h2>
-                        <Tags />
-                        {t("Statuses", "Статусы", "Статуси")}
-                    </h2>
-                    <StatusEditor {...opts} />
-                </section>
-                <LocalOptions t={t} prefs={prefs} pref={pref} />
-                <section>
-                    <h2>
-                        <Archive />
-                        {t("Backups", "Резервные копии", "Резервні копії")}
-                    </h2>
-                    {desktop ? (
-                        <Backup t={t} disabled={locked} connected={!!connected} />
-                    ) : (
-                        <p>
-                            {t(
-                                "Available in the desktop app.",
-                                "Доступно в приложении для macOS.",
-                                "Доступно в застосунку для macOS.",
+                            </Stack>
+                        </section>
+                    </Tabs.Panel>
+                    <Tabs.Panel value="backup">
+                        <section>
+                            <h2>
+                                <Archive />
+                                {t("Backups", "Резервные копии", "Резервні копії")}
+                            </h2>
+                            {desktop ? (
+                                <Backup t={t} disabled={locked} connected={!!connected} />
+                            ) : (
+                                <p>
+                                    {t(
+                                        "Available in the desktop app.",
+                                        "Доступно в приложении для macOS.",
+                                        "Доступно в застосунку для macOS.",
+                                    )}
+                                </p>
                             )}
-                        </p>
-                    )}
-                </section>
+                        </section>
+                    </Tabs.Panel>
+                    <Tabs.Panel value="status">
+                        <section>
+                            <h2>
+                                <Tags />
+                                {t("Statuses", "Статусы", "Статуси")}
+                            </h2>
+                            <StatusEditor {...opts} />
+                        </section>
+                    </Tabs.Panel>
+                    <Tabs.Panel value="lists" pt="lg">
+                        <References {...opts} />
+                    </Tabs.Panel>
+                    <Tabs.Panel value="csv" pt="lg">
+                        {exchange}
+                    </Tabs.Panel>
+                </Tabs>
             </main>
         </ScrollArea>
     );

@@ -68,9 +68,9 @@ rewrite existing values in the editor, CLI or CSV.
 
 ### L03 · Cyrillic slugs and automatic generation
 
-The legacy identifier generator transliterated names and resolved collisions. The desktop generator
-drops Cyrillic letters and can return `item`. Saving a blank slug can leave it empty and CSV then
-uses a library-specific key.
+The legacy identifier generator transliterated names and resolved collisions. The desktop editor now
+transliterates Cyrillic names and checks for collisions while typing. Existing records retain their
+slugs. Explicitly blank identifiers still use a library-specific key in CSV.
 
 **Verification.** Use a shared generator for categories, components and projects. Check Russian and
 Ukrainian names, punctuation, duplicates and regeneration. Preserve existing identifiers and the
@@ -96,9 +96,9 @@ separate CSV policy decisions below.
 
 ### L05 · Category branch controls
 
-Manual sorting and cross-level moves work. Individual collapse, collapse all, expand all and
-remembered branch state are absent. The old count was direct membership. The desktop number includes
-descendants.
+Manual sorting, cross-level moves and individual collapse work. Search reveals matching branches.
+Collapse all, expand all and remembered branch state are absent. The old count was direct
+membership. The desktop number includes descendants.
 
 **Verification.** Reopen the tree, search within a hidden branch, clear filters and move a branch
 across pages. Keep collapse state local to the library. Distinguish direct and subtree counts.
