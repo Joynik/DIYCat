@@ -9,6 +9,10 @@
 - Edit project components and photos from details and save several notes together.
 - Preview and confirm mapped standalone Purchase receipts in the CLI with duplicate protection.
 
+### Fixed
+
+- Translate slug and email labels in Russian and Ukrainian.
+
 ## 0.4.0 — 2026-12-14
 
 ### Added

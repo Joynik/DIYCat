@@ -120,3 +120,71 @@ test("unrestricted fields accept extra choices but reject duplicates", () => {
     expect(issue({ ...rule, kind: "checkbox" }, '["custom"]', en)).toBeNull();
     expect(issue({ ...rule, kind: "checkbox" }, '["A","A"]', en)).toBeTruthy();
 });
+
+test("condition matrix across all field kinds and all three interface languages", () => {
+    for (const flag of [false, true]) {
+        for (const required of [false, true]) {
+            for (const showNoWhenEmpty of [false, true]) {
+                const base = { ...plain, required, showNoWhenEmpty };
+                for (const kind of [
+                    "string",
+                    "text",
+                    "range",
+                    "pair",
+                    "number",
+                    "radio",
+                    "checkbox",
+                    "boolean",
+                ] as const) {
+                    const rule = { ...base, kind };
+                    expect(Boolean(issue(rule, "", en))).toBe(required);
+                    for (const [i, no] of ["No", "Нет", "Ні"].entries()) {
+                        expect(displayValue(rule, "", undefined, (...labels) => labels[i])).toBe(
+                            showNoWhenEmpty ? no : "",
+                        );
+                    }
+                }
+                for (const orderedRange of [false, true]) {
+                    for (const showSigns of [false, true]) {
+                        const range: Rule = {
+                            ...base,
+                            kind: "range",
+                            showSigns,
+                            allowSingleValue: flag,
+                            orderedRange,
+                            separator: "→",
+                        };
+                        expect(Boolean(issue(range, "3", en))).toBe(!flag);
+                        expect(Boolean(issue(range, "3 ... 1", en))).toBe(orderedRange);
+                        expect(displayValue(range, "-3 ... 2", "V", en)).toBe(
+                            showSigns ? "-3 → +2 V" : "-3 → 2 V",
+                        );
+                    }
+                    const number: Rule = {
+                        ...base,
+                        kind: "number",
+                        allowSignBefore: flag,
+                        allowSignAfter: orderedRange,
+                    };
+                    expect(displayValue(number, "3", "V", en, "≤", "max")).toBe(
+                        (flag ? "≤ " : "") + "3" + (orderedRange ? " max" : "") + " V",
+                    );
+                }
+                expect(
+                    Boolean(issue({ ...base, kind: "pair", requireBothValues: flag }, "3", en)),
+                ).toBe(flag);
+                for (const kind of ["radio", "checkbox"] as const) {
+                    expect(
+                        Boolean(
+                            issue(
+                                { ...base, kind, options: ["A"], restrictChoices: flag },
+                                kind === "radio" ? "B" : '["B"]',
+                                en,
+                            ),
+                        ),
+                    ).toBe(flag);
+                }
+            }
+        }
+    }
+});

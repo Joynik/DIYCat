@@ -166,7 +166,7 @@ export function LocalOptions({ prefs, pref, t }: LocalProps) {
                         />
                     </SimpleGrid>
                     <TextInput
-                        label="Email"
+                        label={t("Email", "Электронная почта", "Електронна пошта")}
                         type="email"
                         name="email"
                         maxLength={120}

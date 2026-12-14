@@ -49,7 +49,7 @@ export function SlugField({
         <Group align="end" wrap="nowrap">
             <TextInput
                 flex={1}
-                label="Slug"
+                label={t("Slug", "Слаг", "Слаг")}
                 placeholder={t("Automatic ID", "Автоматический ID", "Автоматичний ID")}
                 maxLength={180}
                 pattern="[a-zA-Z0-9_\-]*"

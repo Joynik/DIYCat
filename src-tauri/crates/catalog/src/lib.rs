@@ -488,6 +488,49 @@ mod tests {
         Ok(())
     }
     #[test]
+    #[ignore = "Builds 10,000 synthetic WebP files for the catalog audit"]
+    fn large_photo_library_opens_without_embedding_images() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut lib = Library::create(root.path())?;
+        let tx = lib.db.transaction()?;
+        for id in 1..=10_000 {
+            let mut png = image::RgbImage::new(8, 8);
+            png.put_pixel(0, 0, image::Rgb([id as u8, (id >> 8) as u8, 42]));
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            png.write_to(&mut bytes, image::ImageFormat::WebP)?;
+            let key = super::photos::filename(bytes.get_ref());
+            std::fs::write(root.path().join("images").join(&key), bytes.into_inner())?;
+            let part = Part {
+                id,
+                revision: 1,
+                name: format!("Test {id}"),
+                photos: vec![key],
+                ..sensor()
+            };
+            tx.execute(
+                "INSERT INTO components VALUES(?1,1,?2,?3,?4)",
+                params![id, part.name, part.category, serde_json::to_string(&part)?],
+            )?;
+        }
+        tx.commit()?;
+        drop(lib);
+        let now = std::time::Instant::now();
+        let lib = Library::open(root.path())?;
+        let cards = lib.cards()?;
+        let size = serde_json::to_vec(&cards)?.len();
+        eprintln!(
+            "Open, list and serialize: {:?}, {size} bytes",
+            now.elapsed()
+        );
+        assert_eq!(cards.len(), 10000);
+        assert!(cards.iter().all(|c| c.photos[0].ends_with(".webp")));
+        assert!(
+            lib.photo(&cards[0].photos[0], true)?
+                .starts_with("data:image/")
+        );
+        Ok(())
+    }
+    #[test]
     fn invalid_photo_rolls_back_edit() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let mut lib = Library::create(tmp.path())?;

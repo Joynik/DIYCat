@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn filename(bytes: &[u8]) -> String {
+pub(super) fn filename(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
     format!("{hex}.webp")
