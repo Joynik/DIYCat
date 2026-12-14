@@ -22,6 +22,7 @@ import { type Entry, reference, statusOptions } from "./ledger";
 import { SlugField } from "./SlugField";
 import { Specification } from "./Specifications";
 import { defaults, fieldRule, issue, normalizeValue, type Rules } from "./specs";
+import { stageName } from "./Stage";
 import { type Translate, translate } from "./ui";
 
 const dimensions = ["width", "length", "height"] as const;
@@ -73,7 +74,14 @@ export function Editor({
         [setFieldValue],
     );
     const isNew = p.id < 0;
-    const opts = (data: string[]) => data.map((value) => ({ value, label: translate(t, value) }));
+    const componentStages = React.useMemo(
+        () =>
+            statusOptions(entries, "components", p.status).map((value) => ({
+                value,
+                label: stageName(entries, "components", value, t),
+            })),
+        [entries, p.status, t],
+    );
     const cancelText = t("Cancel", "Отмена", "Скасувати");
     const changeCategory = React.useCallback(
         (v: string | null) => {
@@ -353,7 +361,7 @@ export function Editor({
                         <Select
                             label={t("Status", "Статус", "Статус")}
                             allowDeselect={false}
-                            data={opts(statusOptions(entries, "components", p.status))}
+                            data={componentStages}
                             {...props("status")}
                         />
                         <Switch

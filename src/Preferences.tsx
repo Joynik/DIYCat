@@ -20,7 +20,9 @@ import {
 import * as React from "react";
 
 import { Backup } from "./Backup";
+import type { Part } from "./catalog";
 import {
+    applyMovement,
     emptyEntry,
     type Entry,
     parseList,
@@ -29,8 +31,9 @@ import {
     statusOptions,
 } from "./ledger";
 import { MediaCheck } from "./MediaCheck";
+import { StageEditor, stageName } from "./Stage";
 import { desktop, type Preferences } from "./storage";
-import { status, type Translate, translate } from "./ui";
+import { type Translate } from "./ui";
 const colors = ["#ffad0a", "#3483fa", "#de4238", "#ffdb22", "#865de1", "#16a481"];
 const tones = colors.map((color) => ({ color, style: { backgroundColor: color } }));
 const pickerProps = { withinPortal: false };
@@ -217,12 +220,13 @@ export function EmptyPanel({
     );
 }
 type Options = {
+    parts: Part[];
     t: Translate;
     entries: Entry[];
     save: (e: Entry) => Promise<boolean>;
     editing: (v: boolean) => void;
 };
-function StatusEditor({ t, entries, save, editing }: Options) {
+function StatusEditor({ t, parts, entries, save, editing }: Options) {
     const [draft, set] = React.useState<Entry | null>(null);
     const [text, update] = React.useState("");
     const kinds: StatusKind[] = ["components", "projects", "purchases"];
@@ -238,7 +242,7 @@ function StatusEditor({ t, entries, save, editing }: Options) {
                 ...emptyEntry("reference"),
                 name: key,
             };
-            set(row);
+            set({ ...emptyEntry("reference"), ...row });
             update(statusOptions(entries, key).join("\n"));
             editing(true);
         },
@@ -262,11 +266,40 @@ function StatusEditor({ t, entries, save, editing }: Options) {
         }
         return items;
     }, [text, draft]);
+    const patch = React.useCallback(
+        (changes: Partial<Entry>) => set((old) => (old ? { ...old, ...changes } : null)),
+        [],
+    );
+    const preview = React.useMemo(() => {
+        if (!draft || !fields) {
+            return null;
+        }
+        const labels = Object.fromEntries(
+            Object.entries(draft.labels)
+                .filter(([, v]) => v.trim())
+                .map(([key, v]) => [key, v.trim()]),
+        );
+        const next = {
+            ...draft,
+            fields,
+            labels,
+            receipts: draft.receipts.filter((key) => fields.includes(key)),
+        };
+        const after = applyMovement(parts, undefined, next, entries);
+        return {
+            next,
+            changes: after.flatMap((p, i) =>
+                p.stock === parts[i].stock
+                    ? []
+                    : [{ id: p.id, name: p.name, before: parts[i].stock, after: p.stock }],
+            ),
+        };
+    }, [draft, fields, entries, parts]);
     const submit = React.useCallback(async () => {
-        if (draft && fields?.length && (await save({ ...draft, fields }))) {
+        if (preview && fields?.length && (await save(preview.next))) {
             close();
         }
-    }, [draft, fields, save, close]);
+    }, [preview, fields, save, close]);
     const label = (s: string) =>
         s === "components"
             ? t("Components", "Компоненты", "Компоненти")
@@ -282,9 +315,9 @@ function StatusEditor({ t, entries, save, editing }: Options) {
                         description={
                             draft.name === "purchases"
                                 ? t(
-                                      "List pending stages, default first. Received is always available and is the only stage that adds stock.",
-                                      "Этапы до получения, первый по умолчанию. Статус «Получено» добавляется отдельно. Только он пополняет склад.",
-                                      "Етапи до отримання, перший за замовчуванням. Статус «Отримано» додається окремо. Лише він поповнює склад.",
+                                      "One stage per line, default first. Receipt settings also affect existing orders.",
+                                      "По одному этапу в строке. Первый по умолчанию. Изменения влияют и на старые закупки.",
+                                      "Один етап у рядку. Перший за замовчуванням. Зміни впливають і на попередні закупівлі.",
                                   )
                                 : t(
                                       "One status per line. The first is the default for new records.",
@@ -305,6 +338,28 @@ function StatusEditor({ t, entries, save, editing }: Options) {
                                 : undefined
                         }
                     />
+                    {fields &&
+                        [...fields, ...(draft.name === "purchases" ? ["received"] : [])].map(
+                            (value) => (
+                                <StageEditor
+                                    key={value}
+                                    value={value}
+                                    draft={draft}
+                                    change={patch}
+                                    t={t}
+                                />
+                            ),
+                        )}
+                    {preview && preview.changes.length > 0 && (
+                        <>
+                            <b>{t("Stock changes", "Изменения остатков", "Зміни залишків")}</b>
+                            {preview.changes.map((row) => (
+                                <small key={row.id}>
+                                    {row.name} · {row.before} → {row.after}
+                                </small>
+                            ))}
+                        </>
+                    )}
                     <Group justify="end">
                         <Button variant="default" onClick={close}>
                             {t("Cancel", "Отмена", "Скасувати")}
@@ -323,7 +378,7 @@ function StatusEditor({ t, entries, save, editing }: Options) {
                                 ? purchaseStatuses(entries)
                                 : statusOptions(entries, key)
                             )
-                                .map((v) => (key !== "components" ? status(v, t) : translate(t, v)))
+                                .map((v) => stageName(entries, key, v, t))
                                 .join(" · ")}
                         </small>
                         <ChevronRight size={16} />

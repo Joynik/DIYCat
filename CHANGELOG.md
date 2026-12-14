@@ -4,6 +4,7 @@
 
 ### Added
 
+- Customize status names, colors and receiving stages with a preview of stock changes.
 - Check local photos and review unused images before removing them.
 - Rename categories with linked cards and edit or generate slugs in the desktop editors.
 - Review recent orders, sort components, see filtered counts and choose list page sizes.

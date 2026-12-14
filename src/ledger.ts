@@ -29,6 +29,9 @@ export function emptyEntry(kind: Kind) {
         kind,
         inactive: false,
         slug: "",
+        receipts: [] as string[],
+        colors: {} as Record<string, string>,
+        labels: {} as Record<string, string>,
         categoryOrder: 0,
         id: -1,
         revision: 0,
@@ -49,20 +52,39 @@ export function emptyEntry(kind: Kind) {
     };
 }
 export type Entry = ReturnType<typeof emptyEntry>;
-export function delta(entry: Entry) {
+export function receiptStages(entries: Entry[]) {
+    return entries.find((e) => e.kind === "reference" && e.name === "purchases")?.receipts ?? [];
+}
+export function delta(entry: Entry, receipts: string[] = []) {
     if (entry.kind === "expense") {
         return -1;
     }
-    return entry.kind === "purchase" && entry.status === "received" ? 1 : 0;
+    return entry.kind === "purchase" &&
+        (entry.status === "received" || receipts.includes(entry.status))
+        ? 1
+        : 0;
 }
-export function applyMovement(parts: Part[], prior: Entry | undefined, next: Entry) {
+export function applyMovement(
+    parts: Part[],
+    prior: Entry | undefined,
+    next: Entry,
+    entries: Entry[] = [],
+) {
     const amounts = new Map<number, number>();
-    function add(record: Entry, sign: number) {
+    const receipts = receiptStages(entries);
+    function add(record: Entry, sign: number, movement = delta(record, receipts)) {
         for (const line of record.lines) {
             amounts.set(
                 line.component,
-                (amounts.get(line.component) ?? 0) + line.quantity * delta(record) * sign,
+                (amounts.get(line.component) ?? 0) + line.quantity * movement * sign,
             );
+        }
+    }
+    if (next.kind === "reference" && next.name === "purchases") {
+        for (const order of entries) {
+            if (order.kind === "purchase") {
+                add(order, 1, delta(order, next.receipts) - delta(order, receipts));
+            }
         }
     }
     if (prior) {
@@ -167,7 +189,7 @@ export function parseList(text: string) {
 export const statusDefaults = {
     components: ["Standard", "Archived"],
     purchases: ["ordered", "in_transit"],
-    projects: ["idea", "planned", "completed", "archived"],
+    projects: ["idea", "planned", "in_progress", "completed", "archived"],
 };
 export type StatusKind = keyof typeof statusDefaults;
 export function statusOptions(entries: Entry[], key: StatusKind, current?: string) {
@@ -330,7 +352,8 @@ export function overview(entries: Entry[]) {
     for (const row of projects) {
         stages.set(row.status, (stages.get(row.status) ?? 0) + 1);
     }
-    const pending = entries.filter((e) => e.kind === "purchase" && e.status !== "received");
+    const receipts = receiptStages(entries);
+    const pending = entries.filter((e) => e.kind === "purchase" && !delta(e, receipts));
     pending.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
     return {
         active: projects.filter((e) => !e.inactive).length,

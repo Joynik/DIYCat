@@ -37,7 +37,11 @@ labels.
 In **Settings**, under **Statuses**, select **Components** or **Projects**. Enter one status per
 line. Put the default status first and click **Save**. Existing records keep their status. The
 editor shows the current status even if it is no longer in the list. The component filter includes
-statuses still in use. Only **Received** adds purchased items to stock.
+statuses still in use. After 0.3.0 you can edit a display label and color for each status. Keep the
+original line unchanged when renaming a label so existing records use the new label. For purchases,
+**Received** always adds stock. Enable **Adds stock** on other stages as needed. Review the stock
+preview before saving. This changes all matching orders. Removing a receipt stage reverses its stock
+effect. DIYCat refuses changes that would produce negative stock.
 
 ## Overview and list controls (after 0.3.0)
 

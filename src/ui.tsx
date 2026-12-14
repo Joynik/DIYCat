@@ -164,6 +164,7 @@ const states: Record<string, [string, string, string]> = {
     ordered: ["Ordered", "Заказано", "Замовлено"],
     received: ["Received", "Получено", "Отримано"],
     idea: ["Idea", "Идея", "Ідея"],
+    in_progress: ["In progress", "В работе", "У роботі"],
     planned: ["Planned", "В планах", "Заплановано"],
     completed: ["Completed", "Завершён", "Завершено"],
     archived: ["Archived", "Архив", "Архів"],

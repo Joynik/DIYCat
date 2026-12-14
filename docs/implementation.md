@@ -147,7 +147,9 @@ Each purchase document preserves individual line IDs, prices, exchange rates, li
 details. Identical components may appear on multiple purchase lines. The SQLite positions table
 aggregates quantities by order and component within the existing save transaction. Replacing the
 previous positions prevents repeated saves from increasing stock twice. Project and expense lines
-still require unique components. Only the reserved status code `received` posts a receipt.
+still require unique components. The reserved code `received` and configured receipt stages post
+stock. Editing receipt stages recalculates purchase movements in the same transaction and rejects
+negative balances.
 
 ### Guarded deletion
 

@@ -53,6 +53,12 @@ pub struct Entry {
     #[serde(default)]
     pub status: String,
     #[serde(default)]
+    pub receipts: Vec<String>,
+    #[serde(default)]
+    pub colors: BTreeMap<String, String>,
+    #[serde(default)]
+    pub labels: BTreeMap<String, String>,
+    #[serde(default)]
     pub date: String,
     #[serde(default)]
     pub group: String,
@@ -245,7 +251,9 @@ impl Library {
             return Err("Unexpected parent category".into());
         }
         let movement = match entry.kind {
-            Purchase if entry.status == "received" => 1,
+            Purchase if entry.status == "received" || tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM entries e,json_each(e.document,'$.receipts') r WHERE e.kind='reference' AND json_extract(e.document,'$.name')='purchases' AND r.value=?)",
+                [&entry.status],|row|row.get::<_,bool>(0))? => 1,
             Purchase if matches!(entry.status.as_str(),"ordered"|"in_transit")=>0,
             Purchase if tx.query_row(
                 "SELECT EXISTS(
@@ -365,6 +373,22 @@ impl Library {
             }) {
                 return Err("Use unique names up to 120 characters".into());
             }
+            if entry
+                .receipts
+                .iter()
+                .any(|key| entry.name != "purchases" || !entry.fields.contains(key))
+                || entry.colors.values().any(|v| {
+                    v.len() != 7
+                        || !v.starts_with('#')
+                        || !v[1..].bytes().all(|b| b.is_ascii_hexdigit())
+                })
+                || entry
+                    .labels
+                    .values()
+                    .any(|v| v.trim().is_empty() || v.chars().count() > 120)
+            {
+                return Err("Invalid status settings".into());
+            }
             let owner: Option<i64> = tx.query_row(
                 "SELECT max(id) FROM entries WHERE kind='reference' AND json_extract(document,'$.name')=?",
                 [&entry.name], |row|row.get(0))?;
@@ -387,6 +411,13 @@ impl Library {
             super::specs::check_existing(tx, &previous)?;
         }
         tx.execute("DELETE FROM positions WHERE entry_id=?", [entry.id])?;
+        if entry.kind == Reference && entry.name == "purchases" {
+            tx.execute("UPDATE positions SET movement=CASE WHEN entry_id IN
+            (SELECT id FROM entries WHERE kind='purchase' AND (json_extract(document,'$.status')='received'
+             OR json_extract(document,'$.status') IN (SELECT value FROM json_each(?1))))
+             THEN 1 ELSE 0 END WHERE entry_id IN (SELECT id FROM entries WHERE kind='purchase')",
+             [serde_json::to_string(&entry.receipts)?])?;
+        }
         let mut seen = BTreeSet::new();
         for line in &entry.lines {
             if entry.kind != Purchase && !seen.insert(line.component) {
@@ -429,6 +460,35 @@ mod tests {
     use super::*;
     use crate::{Part, initialize};
 
+    #[test]
+    fn custom_receipts_recalculate_existing_orders_and_protect_expenses() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut lib = Library::create(dir.path())?;
+        let id = lib
+            .save(Part {
+                id: -1,
+                name: "X".into(),
+                category: "A".into(),
+                ..Default::default()
+            })?
+            .id;
+        let mut settings=lib.save_entry(serde_json::from_value(serde_json::json!({"id":-1,"revision":0,"kind":"reference","name":"purchases","fields":["Here"]}))?)?;
+        let order = serde_json::json!({"id":-1,"revision":0,"kind":"purchase","name":"Order","status":"Here","lines":[{"component":id,"quantity":3,"rate":10000,"currency":"UAH"}]});
+        lib.save_entry(serde_json::from_value(order.clone())?)?;
+        assert_eq!(lib.cards()?[0].stock, 0);
+        settings.receipts.push("Here".into());
+        settings = lib.save_entry(settings)?;
+        assert_eq!(lib.cards()?[0].stock, 3);
+        lib.save_entry(serde_json::from_value(order)?)?;
+        let project = lib.save_entry(serde_json::from_value(
+            serde_json::json!({"id":-1,"revision":0,"kind":"project","name":"P"}),
+        )?)?;
+        lib.save_entry(serde_json::from_value(serde_json::json!({"id":-1,"revision":0,"kind":"expense","project":project.id,"name":"Use","lines":[{"component":id,"quantity":1}]}))?)?;
+        settings.receipts.clear();
+        assert!(lib.save_entry(settings).is_err());
+        assert_eq!(lib.cards()?[0].stock, 5);
+        Ok(())
+    }
     #[test]
     fn rename_updates_linked_cards_and_checks_slug_uniqueness() -> Result<()> {
         let dir = tempfile::tempdir()?;

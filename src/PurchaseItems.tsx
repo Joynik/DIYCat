@@ -6,7 +6,8 @@ import type { Part } from "./catalog";
 import { categoryLabel, categoryPaths, type Entry, lineKopecks } from "./ledger";
 import { Pager } from "./Pager";
 import { filterItems, filters, purchaseItems } from "./purchases";
-import { Photo, status, Tool, type Translate } from "./ui";
+import { Stage, stageName } from "./Stage";
+import { Photo, Tool, type Translate } from "./ui";
 const searchIcon = <Search size={16} />;
 const keys = ["category", "store", "carrier", "stage"] as const;
 
@@ -69,7 +70,7 @@ export function PurchaseItems({
             unique(items.map((x) => x.line.delivery)),
             unique(items.map((x) => x.order.status)).map((value) => ({
                 value,
-                label: status(value, t),
+                label: stageName(entries, "purchases", value, t),
             })),
         ];
     }, [entries, items, t]);
@@ -161,12 +162,9 @@ export function PurchaseItems({
                             </small>
                         </span>
                         <span>
-                            {order.name} · #{order.id}
-                            <small>
-                                {[order.date, order.number, status(order.status, t)]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                            </small>
+                            {order.name} · #{order.id} ·{" "}
+                            <Stage entries={entries} kind="purchases" value={order.status} t={t} />
+                            <small>{[order.date, order.number].filter(Boolean).join(" · ")}</small>
                             <small>
                                 {[line.delivery, line.tracking].filter(Boolean).join(" · ")}
                             </small>

@@ -1,5 +1,5 @@
 import type { Part } from "./catalog";
-import { delta, type Entry } from "./ledger";
+import { delta, type Entry, receiptStages } from "./ledger";
 
 export function reviewRemoval(record: Part | Entry, entries: Entry[], parts: Part[]) {
     const { id, revision, name } = record;
@@ -17,7 +17,7 @@ export function reviewRemoval(record: Part | Entry, entries: Entry[], parts: Par
                 : [];
     const cards = kind === "category" ? parts.filter((p) => p.category === name) : [];
     const changes = new Map<number, number>();
-    const movement = "kind" in record ? delta(record) : 0;
+    const movement = "kind" in record ? delta(record, receiptStages(entries)) : 0;
     if ("kind" in record && movement !== 0) {
         for (const row of record.lines) {
             changes.set(row.component, (changes.get(row.component) ?? 0) + movement * row.quantity);

@@ -68,6 +68,7 @@ import { Appearance, EmptyPanel, PreferencesPage } from "./Preferences";
 import { removeDemo, type Review, reviewRemoval } from "./removal";
 import { type AskRemoval, RemovalDialog, RemoveButton } from "./RemovalDialog";
 import { inheritedRules, previewFields } from "./specs";
+import { Stage, stageName } from "./Stage";
 import {
     desktop,
     type Library,
@@ -168,7 +169,9 @@ function App({
                         i === 0
                             ? (categoryLabel(paths.get(value)) ??
                               (connected ? value : translate(t, value)))
-                            : translate(t, value),
+                            : i === 1
+                              ? stageName(entries, "components", value, t)
+                              : translate(t, value),
                 })),
             ),
         [t, names, connected, paths, entries, parts],
@@ -514,7 +517,7 @@ function App({
                 fail(t("Category already exists", "Категория уже есть", "Категорія вже існує"));
                 return false;
             }
-            const adjusted = applyMovement(parts, prior, entry);
+            const adjusted = applyMovement(parts, prior, entry, entries);
             if (adjusted.some((p) => p.stock < 0)) {
                 fail(t("Insufficient stock", "Недостаточно на складе", "Недостатньо на складі"));
                 return false;
@@ -772,6 +775,7 @@ function App({
                 </Modal>
                 {page === 9 ? (
                     <PreferencesPage
+                        parts={parts}
                         key={generation}
                         title={settingsTitle}
                         t={t}
@@ -929,7 +933,13 @@ function App({
                                             />
                                             {counts.map(([key, n]) => (
                                                 <small key={key}>
-                                                    {tr(key)} · {n}
+                                                    <Stage
+                                                        entries={entries}
+                                                        kind="components"
+                                                        value={key}
+                                                        t={t}
+                                                    />{" "}
+                                                    · {n}
                                                 </small>
                                             ))}
                                             <Button variant="default" onClick={reset}>
@@ -1047,7 +1057,12 @@ function App({
                                     <h2>{item.name}</h2>
                                     <small>
                                         {tr(item.active ? "Active" : "Inactive")} ·{" "}
-                                        {tr(item.status)}
+                                        <Stage
+                                            entries={entries}
+                                            kind="components"
+                                            value={item.status}
+                                            t={t}
+                                        />
                                     </small>
                                     <Group justify="space-between" my="md">
                                         <b>

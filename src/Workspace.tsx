@@ -47,8 +47,9 @@ import { type AskRemoval, RemoveButton } from "./RemovalDialog";
 import { SlugField } from "./SlugField";
 import { Definitions } from "./Specifications";
 import { fieldRule, issue, normalizeValue, type Rule } from "./specs";
+import { Stage, stageName } from "./Stage";
 import { desktop } from "./storage";
-import { Photo, Picture, status, Tool, type Translate, translate } from "./ui";
+import { Photo, Picture, Tool, type Translate, translate } from "./ui";
 
 const addIcon = <Plus size={16} />;
 const currencies = ["UAH", "USD", "EUR", "CNY"];
@@ -392,7 +393,10 @@ function EntryForm({
             (purchase
                 ? purchaseStatuses(entries, v.status)
                 : statusOptions(entries, "projects", v.status)
-            ).map((value) => ({ label: status(value, t), value })),
+            ).map((value) => ({
+                label: stageName(entries, purchase ? "purchases" : "projects", value, t),
+                value,
+            })),
         [purchase, t, entries, v.status],
     );
     return (
@@ -741,7 +745,13 @@ export function Workspace({
                                     </b>
                                     {Array.from(dashboard.stages, ([key, n]) => (
                                         <small key={key}>
-                                            {status(key, t)} · {n}
+                                            <Stage
+                                                entries={entries}
+                                                kind="projects"
+                                                value={key}
+                                                t={t}
+                                            />{" "}
+                                            · {n}
                                         </small>
                                     ))}
                                 </Group>
@@ -766,7 +776,12 @@ export function Workspace({
                                                     <b>{order.name}</b>
                                                     <small>
                                                         {order.date} · {order.group} ·{" "}
-                                                        {status(order.status, t)}
+                                                        <Stage
+                                                            entries={entries}
+                                                            kind="purchases"
+                                                            value={order.status}
+                                                            t={t}
+                                                        />
                                                     </small>
                                                 </div>
                                                 <strong>
@@ -837,6 +852,22 @@ export function Workspace({
                                                         ? categoryLabel(paths.get(e.name))
                                                         : e.name}
                                                 </b>
+                                                {e.status && (
+                                                    <>
+                                                        {" "}
+                                                        ·{" "}
+                                                        <Stage
+                                                            entries={entries}
+                                                            kind={
+                                                                e.kind === "purchase"
+                                                                    ? "purchases"
+                                                                    : "projects"
+                                                            }
+                                                            value={e.status}
+                                                            t={t}
+                                                        />
+                                                    </>
+                                                )}
                                                 <small>
                                                     {[
                                                         e.inactive && kind === "category"
@@ -856,7 +887,7 @@ export function Workspace({
                                                         e.group,
                                                         e.number,
                                                         e.kind === "category" ? "" : e.date,
-                                                        status(e.status, t),
+
                                                         entries.find(
                                                             (project) => project.id === e.project,
                                                         )?.name,

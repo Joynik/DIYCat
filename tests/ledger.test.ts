@@ -221,3 +221,22 @@ test("component ordering and selectable page sizes", () => {
         ).toBe(size);
     }
 });
+
+test("custom receipts affect past orders, new orders and pending counts", () => {
+    const card = { ...blank, id: 2, stock: 1 };
+    const row = {
+        ...emptyEntry("purchase"),
+        status: "Arrived",
+        lines: [{ ...emptyLine, component: 2, quantity: 3 }],
+    };
+    const next = {
+        ...emptyEntry("reference"),
+        name: "purchases",
+        fields: ["Arrived"],
+        receipts: ["Arrived"],
+    };
+    expect(applyMovement([card], undefined, next, [row])[0].stock).toBe(4);
+    expect(applyMovement([card], undefined, row, [next])[0].stock).toBe(4);
+    expect(overview([next, row]).pending).toBe(0);
+    expect(applyMovement([card], next, { ...next, receipts: [] }, [next, row])[0].stock).toBe(-2);
+});

@@ -11,7 +11,8 @@ import {
     statusOptions,
 } from "./ledger";
 import { Pager } from "./Pager";
-import { status, Tool, type Translate } from "./ui";
+import { Stage, stageName } from "./Stage";
+import { Tool, type Translate } from "./ui";
 
 const unique = (values: string[]) => {
     const result = Array.from(new Set(values.filter(Boolean)));
@@ -91,7 +92,7 @@ export function useJournal(
                       ...rows.map((e) => e.status),
                   ]).map((value) => ({
                       value,
-                      label: status(value, t),
+                      label: stageName(entries, purchase ? "purchases" : "projects", value, t),
                   }))
                 : [],
         [active, purchase, listing, entries, rows, t],
@@ -212,7 +213,13 @@ export function useJournal(
                 <Group>
                     {Array.from(result.counts, ([key, count]) => (
                         <small key={key}>
-                            {status(key, t)} · {count}
+                            <Stage
+                                entries={entries}
+                                kind={purchase ? "purchases" : "projects"}
+                                value={key}
+                                t={t}
+                            />{" "}
+                            · {count}
                         </small>
                     ))}
                 </Group>
