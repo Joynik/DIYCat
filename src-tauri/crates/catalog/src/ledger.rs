@@ -56,6 +56,8 @@ pub struct Entry {
     #[serde(default)]
     pub receipts: Vec<String>,
     #[serde(default)]
+    pub default_value: String,
+    #[serde(default)]
     pub colors: BTreeMap<String, String>,
     #[serde(default)]
     pub labels: BTreeMap<String, String>,
@@ -139,12 +141,18 @@ fn inherited(rows: &BTreeMap<i64, Entry>, row: &Entry) -> Result<Vec<String>> {
         .collect())
 }
 
+pub(super) fn component_default(db: &Connection) -> Result<String> {
+    Ok(db.query_row("SELECT coalesce((SELECT coalesce(nullif(json_extract(document,'$.defaultValue'),''),json_extract(document,'$.fields[0]')) FROM entries WHERE kind='reference' AND json_extract(document,'$.name')='components'),'Standard')",[],|r|r.get(0))?)
+}
 impl Library {
     pub fn category_fields(&self) -> Result<BTreeMap<String, Vec<String>>> {
         let rows = categories(&self.db)?;
         rows.values()
             .map(|row| Ok((row.name.clone(), inherited(&rows, row)?)))
             .collect()
+    }
+    pub fn default_component_status(&self) -> Result<String> {
+        component_default(&self.db)
     }
     pub fn entries(&self) -> Result<Vec<Entry>> {
         let mut q = self
@@ -379,6 +387,9 @@ impl Library {
                     || !seen.insert(v.to_lowercase())
             }) {
                 return Err("Use unique names up to 120 characters".into());
+            }
+            if !entry.default_value.is_empty() && !entry.fields.contains(&entry.default_value) {
+                return Err("Select a default from the current list".into());
             }
             if entry
                 .receipts

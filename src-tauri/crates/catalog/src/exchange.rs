@@ -264,11 +264,12 @@ fn part_from_row(
     category: &str,
     rules: &specs::Rules,
     single: bool,
+    default_status: &str,
 ) -> Result<Part> {
     let mut p = old.cloned().unwrap_or_else(|| Part {
         id: -1,
         active: true,
-        status: "Standard".into(),
+        status: default_status.into(),
         ..Default::default()
     });
     if p.category != category {
@@ -464,6 +465,7 @@ impl Library {
             .map(|c| (key(&c.slug, &uuid, c.id), c))
             .collect();
         let schema = specs::schema(&tx)?;
+        let default_status = ledger::component_default(&tx)?;
         let mut parts = BTreeMap::new();
         if !category_mode {
             let balances = ledger::balances(&tx)?;
@@ -558,7 +560,14 @@ impl Library {
                             .ok_or("Unknown category slug")?
                             .name
                     };
-                    let mut p = part_from_row(&r, old, category, &schema[category], single)?;
+                    let mut p = part_from_row(
+                        &r,
+                        old,
+                        category,
+                        &schema[category],
+                        single,
+                        &default_status,
+                    )?;
                     if parts.values().any(|other| {
                         other.id != p.id
                             && (other.name.to_lowercase() == name.to_lowercase()

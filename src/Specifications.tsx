@@ -221,7 +221,7 @@ export function Specification({
 }
 type Config = {
     rename: (from: string, to: string) => boolean;
-    lists: { units: string[]; signs: string[]; separators: string[] };
+    lists: { units: string[]; signs: string[]; separators: string[]; defaultSeparator: string };
     t: Translate;
     name: string;
     rule: Rule;
@@ -359,7 +359,7 @@ function Configure({ lists, t, name, rule, update, rename }: Config) {
                                 "Разделитель диапазона",
                                 "Роздільник діапазону",
                             )}
-                            placeholder={lists.separators[0] || "…"}
+                            placeholder={lists.defaultSeparator}
                             data={lists.separators}
                             value={rule.separator ?? ""}
                             onChange={separator}

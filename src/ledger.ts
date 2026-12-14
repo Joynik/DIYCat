@@ -30,6 +30,7 @@ export function emptyEntry(kind: Kind) {
         kind,
         inactive: false,
         slug: "",
+        defaultValue: "",
         receipts: [] as string[],
         colors: {} as Record<string, string>,
         labels: {} as Record<string, string>,
@@ -203,6 +204,13 @@ export function statusOptions(entries: Entry[], key: StatusKind, current?: strin
     return current && !options.includes(current) ? [...options, current] : options;
 }
 
+export function preferred(entries: Entry[], key: StatusKind | "separators") {
+    const row = entries.find((e) => e.kind === "reference" && e.name === key);
+    if (row?.defaultValue && row.fields.includes(row.defaultValue)) {
+        return row.defaultValue;
+    }
+    return key === "separators" ? (row?.fields[0] ?? "…") : statusOptions(entries, key)[0];
+}
 export function purchaseStatuses(entries: Entry[], current?: string) {
     return Array.from(new Set([...statusOptions(entries, "purchases", current), "received"]));
 }

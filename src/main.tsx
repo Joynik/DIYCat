@@ -61,7 +61,7 @@ import {
     categoryPaths,
     type Entry,
     localFields,
-    reference,
+    preferred,
     statusOptions,
 } from "./ledger";
 import { Pager } from "./Pager";
@@ -312,7 +312,7 @@ function App({
             return {};
         }
         const schema = rules.get(item.category) ?? {};
-        return previewFields(schema, item, t, reference(entries, "separators")[0]);
+        return previewFields(schema, item, t, preferred(entries, "separators"));
     }, [item, rules, t, entries]);
     const reset = React.useCallback(() => {
         search("");
@@ -609,7 +609,7 @@ function App({
             navigate(2);
             return;
         }
-        edit({ ...blank, status: statusOptions(entries, "components")[0] });
+        edit({ ...blank, status: preferred(entries, "components") });
     }, [names.length, entries]);
     const changeQuery = React.useCallback(
         (e: React.ChangeEvent<HTMLInputElement>) => search(e.target.value),

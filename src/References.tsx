@@ -1,4 +1,4 @@
-import { Button, Group, ScrollArea, Stack, Textarea } from "@mantine/core";
+import { Button, Group, ScrollArea, Select, Stack, Textarea } from "@mantine/core";
 import * as React from "react";
 
 import {
@@ -53,8 +53,21 @@ export function References({
         [],
     );
     const fields = React.useMemo(() => parseList(text), [text]);
+    const chooseDefault = React.useCallback(
+        (value: string | null) =>
+            setDraft((old) => (old ? { ...old, defaultValue: value ?? "" } : null)),
+        [],
+    );
     const submit = React.useCallback(async () => {
-        if (draft && fields && (await save({ ...draft, fields }))) {
+        if (
+            draft &&
+            fields &&
+            (await save({
+                ...draft,
+                fields,
+                defaultValue: fields.includes(draft.defaultValue) ? draft.defaultValue : "",
+            }))
+        ) {
             done();
         }
     }, [draft, fields, save, done]);
@@ -85,6 +98,24 @@ export function References({
                                           )
                                 }
                             />
+                            {draft.name === "separators" && fields && fields.length > 0 && (
+                                <Select
+                                    clearable
+                                    label={t(
+                                        "Default separator",
+                                        "Разделитель по умолчанию",
+                                        "Типовий роздільник",
+                                    )}
+                                    data={fields}
+                                    placeholder={fields[0]}
+                                    value={
+                                        fields.includes(draft.defaultValue)
+                                            ? draft.defaultValue
+                                            : null
+                                    }
+                                    onChange={chooseDefault}
+                                />
+                            )}
                             <Group justify="end">
                                 <Button variant="default" onClick={done}>
                                     {t("Cancel", "Отмена", "Скасувати")}

@@ -4,7 +4,7 @@ import { Check, Clipboard, ExternalLink, Eye } from "lucide-react";
 import * as React from "react";
 
 import type { Part } from "./catalog";
-import { categoryPaths, type Entry, type Line, reference } from "./ledger";
+import { categoryPaths, type Entry, type Line, preferred } from "./ledger";
 import { inheritedRules, previewFields } from "./specs";
 import { desktop } from "./storage";
 import { Picture, Tool, type Translate } from "./ui";
@@ -142,7 +142,7 @@ export function Details({
         }
         const rules = inheritedRules(categoryPaths(entries).get(part.category));
         return Object.entries(
-            previewFields(rules, part, t, reference(entries, "separators")[0]),
+            previewFields(rules, part, t, preferred(entries, "separators")),
         ).filter(([, v]) => v);
     }, [entries, opened, part, t]);
     const label = t("View details", "Подробнее", "Докладніше") + " · " + name;

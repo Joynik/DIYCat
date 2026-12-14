@@ -1,4 +1,13 @@
-import { Button, ColorInput, Group, Popover, ScrollArea, Stack, Textarea } from "@mantine/core";
+import {
+    Button,
+    ColorInput,
+    Group,
+    Popover,
+    ScrollArea,
+    Select,
+    Stack,
+    Textarea,
+} from "@mantine/core";
 import {
     Archive,
     Boxes,
@@ -271,6 +280,10 @@ function StatusEditor({ t, parts, entries, save, editing }: Options) {
         (changes: Partial<Entry>) => set((old) => (old ? { ...old, ...changes } : null)),
         [],
     );
+    const chooseDefault = React.useCallback(
+        (value: string | null) => patch({ defaultValue: value ?? "" }),
+        [patch],
+    );
     const preview = React.useMemo(() => {
         if (!draft || !fields) {
             return null;
@@ -282,6 +295,7 @@ function StatusEditor({ t, parts, entries, save, editing }: Options) {
         );
         const next = {
             ...draft,
+            defaultValue: fields.includes(draft.defaultValue) ? draft.defaultValue : "",
             fields,
             labels,
             receipts: draft.receipts.filter((key) => fields.includes(key)),
@@ -316,14 +330,14 @@ function StatusEditor({ t, parts, entries, save, editing }: Options) {
                         description={
                             draft.name === "purchases"
                                 ? t(
-                                      "One stage per line, default first. Receipt settings also affect existing orders.",
-                                      "По одному этапу в строке. Первый по умолчанию. Изменения влияют и на старые закупки.",
-                                      "Один етап у рядку. Перший за замовчуванням. Зміни впливають і на попередні закупівлі.",
+                                      "One stage per line. Receipt settings also affect existing orders.",
+                                      "По одному этапу в строке. Изменения влияют и на старые закупки.",
+                                      "Один етап у рядку. Зміни впливають і на попередні закупівлі.",
                                   )
                                 : t(
-                                      "One status per line. The first is the default for new records.",
-                                      "По одному статусу в строке. Первый используется для новых записей.",
-                                      "По одному статусу в рядку. Перший використовується для нових записів.",
+                                      "One status per line. Clear the default to use the first.",
+                                      "По одному статусу в строке. Без явного выбора используется первый.",
+                                      "По одному статусу в рядку. Без явного вибору використовується перший.",
                                   )
                         }
                         value={text}
@@ -339,6 +353,16 @@ function StatusEditor({ t, parts, entries, save, editing }: Options) {
                                 : undefined
                         }
                     />
+                    {fields && fields.length > 0 && (
+                        <Select
+                            label={t("Default status", "Статус по умолчанию", "Типовий статус")}
+                            data={fields}
+                            clearable
+                            placeholder={fields[0]}
+                            value={preview?.next.defaultValue || null}
+                            onChange={chooseDefault}
+                        />
+                    )}
                     {fields &&
                         [...fields, ...(draft.name === "purchases" ? ["received"] : [])].map(
                             (value) => (

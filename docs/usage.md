@@ -35,13 +35,13 @@ labels.
 ## Configure statuses (after 0.2.0)
 
 In **Settings**, under **Statuses**, select **Components** or **Projects**. Enter one status per
-line. Put the default status first and click **Save**. Existing records keep their status. The
-editor shows the current status even if it is no longer in the list. The component filter includes
-statuses still in use. After 0.3.0 you can edit a display label and color for each status. Keep the
-original line unchanged when renaming a label so existing records use the new label. For purchases,
-**Received** always adds stock. Enable **Adds stock** on other stages as needed. Review the stock
-preview before saving. This changes all matching orders. Removing a receipt stage reverses its stock
-effect. DIYCat refuses changes that would produce negative stock.
+line. Choose **Default status** or leave it clear to use the first line. Click **Save**. Existing
+records keep their status. The editor shows the current status even if it is no longer in the list.
+The component filter includes statuses still in use. After 0.3.0 you can edit a display label and
+color for each status. Keep the original line unchanged when renaming a label so existing records
+use the new label. For purchases, **Received** always adds stock. Enable **Adds stock** on other
+stages as needed. Review the stock preview before saving. This changes all matching orders. Removing
+a receipt stage reverses its stock effect. DIYCat refuses changes that would produce negative stock.
 
 ## Overview and list controls (after 0.3.0)
 
@@ -329,7 +329,8 @@ Expand a field in the category editor. Subcategories inherit its conditions.
   one from the reference list. Each sign overrides the corresponding category prefix or suffix.
 - Ranges accept a single value by default. Disable this option to require both endpoints. Turn off
   ascending order for descending ranges. Enable signs to show a plus on positive values. An empty
-  separator uses the first local separator, falling back to an ellipsis.
+  separator uses **Default separator** in **Reference lists → Range separators**, then the first
+  local separator or an ellipsis.
 - Pairs require both values by default. Disable this requirement to keep a single number.
 - Single and multiple choice fields accept listed options by default. Disable the restriction to
   enter custom values.

@@ -97,7 +97,7 @@ fn write(
         None => Part {
             id: -1,
             active: true,
-            status: "Standard".into(),
+            status: lib.default_component_status()?,
             ..Default::default()
         },
     };

@@ -33,6 +33,7 @@ import {
     type Entry,
     type Line,
     overview,
+    preferred,
     projectSnapshot,
     purchaseStatuses,
     reference,
@@ -300,6 +301,7 @@ function EntryForm({
             units: reference(entries, "units"),
             signs: reference(entries, "signs"),
             separators: reference(entries, "separators"),
+            defaultSeparator: preferred(entries, "separators"),
         }),
         [entries],
     );
@@ -792,10 +794,10 @@ export function Workspace({
     const create = React.useCallback(() => {
         const entry = emptyEntry(kind);
         if (kind === "project") {
-            entry.status = statusOptions(entries, "projects")[0];
+            entry.status = preferred(entries, "projects");
         }
         if (kind === "purchase") {
-            entry.status = statusOptions(entries, "purchases")[0];
+            entry.status = preferred(entries, "purchases");
         }
         begin(entry);
     }, [begin, kind, entries]);
