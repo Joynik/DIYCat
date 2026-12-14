@@ -11,6 +11,8 @@ pub enum Target {
     Note,
     Purchase,
     Expense,
+    Project,
+    Category,
 }
 
 #[derive(Deserialize)]
@@ -89,11 +91,17 @@ impl Library {
                     return Err(stale.into());
                 }
             }
-            Target::Note | Target::Purchase | Target::Expense => {
+            Target::Note
+            | Target::Purchase
+            | Target::Expense
+            | Target::Project
+            | Target::Category => {
                 let key = match kind {
                     Target::Note => "note",
                     Target::Purchase => "purchase",
                     Target::Expense => "expense",
+                    Target::Project => "project",
+                    Target::Category => "category",
                     Target::Component => unreachable!(),
                 };
                 if !tx.query_row(
@@ -103,7 +111,22 @@ impl Library {
                 )? {
                     return Err(stale.into());
                 }
-                if !matches!(kind, Target::Note) {
+                if matches!(kind,Target::Category) && tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM entries WHERE kind='category' AND json_extract(document,'$.parent')=?1)
+                    OR EXISTS(SELECT 1 FROM components WHERE category=(SELECT json_extract(document,'$.name') FROM entries WHERE id=?1))",
+                    [id],|r|r.get::<_,bool>(0))?{
+                    return Err("Move subcategories and components first.".into());
+                }
+                if matches!(kind, Target::Project) {
+                    if tx.query_row("SELECT EXISTS(SELECT 1 FROM entries WHERE kind='expense' AND json_extract(document,'$.project')=?)",[id],|r|r.get::<_,bool>(0))?{
+                        return Err("An expense still refers to this project.".into());
+                    }
+                    tx.execute(
+                        "DELETE FROM positions WHERE entry_id=? AND movement=0",
+                        [id],
+                    )?;
+                }
+                if matches!(kind, Target::Purchase | Target::Expense) {
                     let expense = matches!(kind, Target::Expense);
                     let mut query = tx.prepare(
                         "SELECT p.component_id,s.balance,p.quantity
@@ -371,6 +394,53 @@ mod tests {
             crate::ledger::balances(&lib.db)?,
             BTreeMap::from([(a, 5), (b, 7)])
         );
+        Ok(())
+    }
+
+    #[test]
+    fn protected_projects_and_categories_recheck_links_on_delete() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut lib = Library::create(root.path())?;
+        let parent = lib.save_entry(Entry {
+            name: "Test".into(),
+            ..entry("category")?
+        })?;
+        let child = lib.save_entry(Entry {
+            parent: Some(parent.id),
+            ..entry("category")?
+        })?;
+        let delete = |kind, id| request(kind, id, 1);
+        assert!(
+            lib.remove_record(delete(Target::Category, parent.id))
+                .is_err()
+        );
+        lib.remove_record(delete(Target::Category, child.id))?;
+        let id = part(&mut lib, "Demo")?.id;
+        assert!(
+            lib.remove_record(delete(Target::Category, parent.id))
+                .is_err()
+        );
+        let project = lib.save_entry(Entry {
+            lines: vec![line(id, 1)],
+            ..entry("project")?
+        })?;
+        lib.remove_record(delete(Target::Project, project.id))?;
+        lib.save_entry(Entry {
+            status: "received".into(),
+            lines: vec![line(id, 2)],
+            ..entry("purchase")?
+        })?;
+        let project = lib.save_entry(entry("project")?)?;
+        lib.save_entry(Entry {
+            project: Some(project.id),
+            lines: vec![line(id, 1)],
+            ..entry("expense")?
+        })?;
+        assert!(
+            lib.remove_record(delete(Target::Project, project.id))
+                .is_err()
+        );
+        assert_eq!(crate::ledger::balances(&lib.db)?[&id], 1);
         Ok(())
     }
 }

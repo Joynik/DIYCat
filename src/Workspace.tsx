@@ -31,6 +31,7 @@ import {
     emptyLine,
     type Entry,
     type Line,
+    projectSnapshot,
     purchaseStatuses,
     reference,
     sections,
@@ -327,8 +328,30 @@ function EntryForm({
         [setFieldValue],
     );
     const setProject = React.useCallback(
-        (value: string | null) => setFieldValue("project", value ? Number(value) : null),
-        [setFieldValue],
+        (value: string | null) => {
+            const selected = entries.find(
+                (row) => row.kind === "project" && row.id === Number(value),
+            );
+            setFieldValue("project", selected?.id ?? null);
+            if (selected && initial.id < 0) {
+                const prior = entries.find((row) => row.kind === "project" && row.id === v.project);
+                if (
+                    !v.lines.length ||
+                    (prior?.lines.length === v.lines.length &&
+                        prior.lines.every(
+                            (line, i) =>
+                                line.component === v.lines[i].component &&
+                                line.quantity === v.lines[i].quantity,
+                        ))
+                ) {
+                    setFieldValue("lines", projectSnapshot(selected));
+                }
+                if (!v.name.trim() || prior?.name === v.name) {
+                    setFieldValue("name", selected.name);
+                }
+            }
+        },
+        [entries, initial.id, setFieldValue, v.lines, v.project, v.name],
     );
     const controls = React.useMemo(
         () =>
@@ -809,7 +832,9 @@ export function Workspace({
                                                       : "›"}
                                             </strong>
                                         </button>
-                                        {(e.kind === "expense" ||
+                                        {(e.kind === "category" ||
+                                            e.kind === "project" ||
+                                            e.kind === "expense" ||
                                             e.kind === "purchase" ||
                                             e.kind === "note") && (
                                             <RemoveButton record={e} ask={askRemoval} t={t} />

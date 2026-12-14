@@ -317,3 +317,7 @@ export function planCategoryMove(
     return { source, parent, siblings, revisions: rows.map((row) => [row.id, row.revision]) };
 }
 export type CategoryMove = NonNullable<ReturnType<typeof planCategoryMove>>;
+
+export function projectSnapshot(project: Entry) {
+    return project.lines.map(({ component, quantity }) => ({ ...emptyLine, component, quantity }));
+}

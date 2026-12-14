@@ -92,7 +92,9 @@ Recording the two sensors as an expense leaves three.
 2. Add each component with its quantity, unit price and currency.
 3. When the order arrives, change its status to **Received** and check the stock.
 4. In **Projects**, create a project and list the components you need.
-5. In **Expenses**, choose the project and record the parts you actually used.
+5. In **Expenses**, choose the project and record the parts you actually used. After 0.3.0,
+   selecting a project fills an empty expense with a copy of its component list. Review quantities
+   before saving. Later project edits do not change the saved expense.
 
 ```text
 Order → Receipt → Stock on hand → Project expense
@@ -189,6 +191,9 @@ its card and use the trash button in **Quick view**. Check the name and ID befor
 **Delete**. Select **Cancel** or press Escape to keep the record.
 
 - Deleting a note removes that note only.
+- Use the trash button on an empty category. Move its components and subcategories first.
+- Projects with recorded expenses are protected. Removing an unlinked project leaves stock,
+  components and image files intact.
 - A component linked to a project, purchase or expense cannot be deleted. The dialog lists the
   records that use it. Deleting an unlinked card removes its revision history. Image files stay in
   the library because other cards and projects may use them.

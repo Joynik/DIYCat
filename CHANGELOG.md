@@ -4,6 +4,7 @@
 
 ### Added
 
+- Fill expenses from project composition and protect linked projects and categories during deletion.
 - Move whole category branches by dragging or choosing a destination across pages.
 - Search category names and manage activity independently for projects and categories.
 - Reorder notes by dragging or using the move buttons. Each library remembers its order.

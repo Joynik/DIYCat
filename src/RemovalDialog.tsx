@@ -45,13 +45,19 @@ export function RemovalDialog({
 }) {
     const component = review.kind === "component";
     const expense = review.kind === "expense";
-    const title = expense
-        ? undoLabel(t)
-        : component
-          ? t("Delete component", "Удаление компонента", "Видалення компонента")
-          : review.kind === "note"
-            ? t("Delete note", "Удаление заметки", "Видалення нотатки")
-            : t("Delete purchase", "Удаление закупки", "Видалення закупівлі");
+    const project = review.kind === "project";
+    const category = review.kind === "category";
+    const title = project
+        ? t("Delete project", "Удаление проекта", "Видалення проєкту")
+        : category
+          ? t("Delete category", "Удаление категории", "Видалення категорії")
+          : expense
+            ? undoLabel(t)
+            : component
+              ? t("Delete component", "Удаление компонента", "Видалення компонента")
+              : review.kind === "note"
+                ? t("Delete note", "Удаление заметки", "Видалення нотатки")
+                : t("Delete purchase", "Удаление закупки", "Видалення закупівлі");
     return (
         <Modal
             opened
@@ -66,6 +72,44 @@ export function RemovalDialog({
                 <b>
                     {review.name} · #{review.id}
                 </b>
+                {(project || category) && review.blocked && (
+                    <>
+                        <p role="alert">
+                            {project
+                                ? t(
+                                      "Expenses still refer to this project.",
+                                      "Есть списания по этому проекту.",
+                                      "Є списання за цим проєктом.",
+                                  )
+                                : t(
+                                      "Move these subcategories and components first.",
+                                      "Сначала переместите подкатегории и компоненты.",
+                                      "Спершу перемістіть підкатегорії та компоненти.",
+                                  )}
+                        </p>
+                        <ul>
+                            {review.linked.map((row) => (
+                                <li key={row.id}>
+                                    {row.name} #{row.id}
+                                </li>
+                            ))}
+                            {review.cards.map((row) => (
+                                <li key={"card" + row.id}>
+                                    {row.name} #{row.id}
+                                </li>
+                            ))}
+                        </ul>
+                    </>
+                )}
+                {project && !review.blocked && (
+                    <p>
+                        {t(
+                            "Stock and image files stay unchanged.",
+                            "Остатки и файлы фотографий не изменятся.",
+                            "Залишки та файли фотографій не зміняться.",
+                        )}
+                    </p>
+                )}
                 {component &&
                     (review.linked.length ? (
                         <>
@@ -135,7 +179,7 @@ export function RemovalDialog({
                             )}
                         </p>
                     ))}
-                {review.blocked && !component && (
+                {review.blocked && !component && !project && !category && (
                     <p role="alert">
                         {expense
                             ? t(

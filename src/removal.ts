@@ -4,13 +4,18 @@ import { delta, type Entry } from "./ledger";
 export function reviewRemoval(record: Part | Entry, entries: Entry[], parts: Part[]) {
     const { id, revision, name } = record;
     const kind = "kind" in record ? record.kind : "component";
-    if (kind !== "note" && kind !== "component" && kind !== "purchase" && kind !== "expense") {
+    if (kind === "reference") {
         throw Error("Unsupported record");
     }
     const linked =
         kind === "component"
             ? entries.filter((e) => e.lines.some((line) => line.component === id))
-            : [];
+            : kind === "project"
+              ? entries.filter((e) => e.kind === "expense" && e.project === id)
+              : kind === "category"
+                ? entries.filter((e) => e.kind === "category" && e.parent === id)
+                : [];
+    const cards = kind === "category" ? parts.filter((p) => p.category === name) : [];
     const changes = new Map<number, number>();
     const movement = "kind" in record ? delta(record) : 0;
     if ("kind" in record && movement !== 0) {
@@ -28,10 +33,11 @@ export function reviewRemoval(record: Part | Entry, entries: Entry[], parts: Par
         }));
     const blocked =
         (kind === "expense" && !changes.size) ||
+        cards.length > 0 ||
         linked.length > 0 ||
         stock.length !== changes.size ||
         stock.some((s) => s.after < 0);
-    return { name, kind, id, revision, linked, stock, blocked };
+    return { name, kind, id, revision, linked, cards, stock, blocked };
 }
 export type Review = ReturnType<typeof reviewRemoval>;
 export function removeDemo(review: Review, entries: Entry[], parts: Part[]) {

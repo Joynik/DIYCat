@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { blank } from "../src/catalog";
-import { emptyEntry, emptyLine } from "../src/ledger";
+import { emptyEntry, emptyLine, projectSnapshot } from "../src/ledger";
 import { removeDemo, reviewRemoval } from "../src/removal";
 
 const card = { ...blank, id: 3, stock: 5 };
@@ -53,4 +53,26 @@ test("undo previews the expense snapshot and keeps the project and receipt", () 
     expect(result.parts[0].stock).toBe(7);
     expect(reviewRemoval(expense, entries, []).blocked).toBe(true);
     expect(reviewRemoval({ ...expense, lines: [] }, entries, [card]).blocked).toBe(true);
+});
+
+test("project copies are independent and dependent records block removal", () => {
+    const parent = { ...emptyEntry("category"), name: "Lab", id: 7 };
+    const child = { ...parent, id: 8, parent: 7 };
+    expect(reviewRemoval(parent, [parent, child], []).blocked).toBe(true);
+    expect(reviewRemoval(parent, [parent], [{ ...card, category: "Lab" }]).blocked).toBe(true);
+    const project = {
+        ...emptyEntry("project"),
+        id: 5,
+        lines: [{ ...emptyLine, component: 3, quantity: 2 }],
+    };
+    const expense = {
+        ...emptyEntry("expense"),
+        project: 5,
+        id: 6,
+        lines: projectSnapshot(project),
+    };
+    project.lines[0].quantity = 4;
+    expect(expense.lines[0].quantity).toBe(2);
+    expect(reviewRemoval(project, [project, expense], [card]).blocked).toBe(true);
+    expect(reviewRemoval(project, [project], [card]).stock).toEqual([]);
 });
