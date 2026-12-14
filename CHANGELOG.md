@@ -6,6 +6,10 @@
 
 - Organize local categories in a tree and inherit parent fields in the editor and CLI.
 
+### Fixed
+
+- Recover interrupted photo imports on reopen while preserving images used by earlier revisions.
+
 ## 0.1.0 — 2026-12-14
 
 ### Added

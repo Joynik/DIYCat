@@ -100,7 +100,7 @@ impl Library {
         if !matches!(version, 1 | 2) {
             return Err("Unsupported library format".into());
         }
-        let lib = Self {
+        let mut lib = Self {
             db,
             root: root.to_owned(),
         };
@@ -121,6 +121,7 @@ impl Library {
             fs::hard_link(copy, target)?;
             ledger::install(&lib.db)?;
         }
+        photos::recover(root, &mut lib.db)?;
         Ok(lib)
     }
     pub fn uuid(&self) -> Result<String> {
@@ -340,6 +341,44 @@ mod tests {
         let bytes = STANDARD.decode(photo.strip_prefix("data:image/webp;base64,").unwrap())?;
         assert_eq!(image::load_from_memory(&bytes)?.width(), 2000);
         assert_eq!(fs::read_dir(tmp.path().join("images"))?.count(), 1);
+        Ok(())
+    }
+    #[test]
+    fn interrupted_import_keeps_history_and_unrelated_files() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path();
+        let mut lib = Library::create(root)?;
+        let mut png = Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(2, 2).write_to(&mut png, image::ImageFormat::Png)?;
+        let uri = format!(
+            "data:image/png;base64,{}",
+            STANDARD.encode(png.into_inner())
+        );
+        let images = root.join("images");
+        let mut imports = photos::Imports::default();
+        let name = photos::store(&images, &uri, &mut imports)?;
+        std::mem::forget(imports);
+        drop(lib);
+        lib = Library::open(root)?;
+        assert!(!images.join(&name).exists());
+        let card = lib.save(Part {
+            photos: vec![uri],
+            ..sensor()
+        })?;
+        lib.save(Part {
+            photos: vec![],
+            ..card
+        })?;
+        let marker = root.join(format!(".diycat-import-{name}"));
+        fs::hard_link(images.join(&name), &marker)?;
+        let other = format!("{}.webp", "a".repeat(64));
+        fs::write(images.join(&other), "unrelated")?;
+        fs::write(root.join(format!(".diycat-import-{other}")), "interrupted")?;
+        drop(lib);
+        let reopened = Library::open(root)?;
+        assert!(!marker.exists());
+        assert!(reopened.photo(&name, false).is_ok());
+        assert_eq!(fs::read_to_string(images.join(other))?, "unrelated");
         Ok(())
     }
     #[test]
