@@ -12,6 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 import * as React from "react";
 
 import type { Part } from "./catalog";
+import { errorMessage } from "./errors";
 import type { Library } from "./storage";
 import type { Translate } from "./ui";
 
@@ -107,17 +108,17 @@ export function Exchange({
                 let text = null;
                 if (file) {
                     if (file.size > 8 * 1024 * 1024 || !file.name.toLowerCase().endsWith(".csv")) {
-                        throw Error(
-                            t(
-                                "Choose a CSV up to 8 MiB",
-                                "Выберите CSV до 8 МиБ",
-                                "Виберіть CSV до 8 МіБ",
-                            ),
-                        );
+                        setError("csvSize");
+                        return;
                     }
-                    text = new TextDecoder("utf-8", { fatal: true }).decode(
-                        await file.arrayBuffer(),
-                    );
+                    try {
+                        text = new TextDecoder("utf-8", { fatal: true }).decode(
+                            await file.arrayBuffer(),
+                        );
+                    } catch {
+                        setError("csvFormat");
+                        return;
+                    }
                     setSource(text);
                 }
                 setPreview(
@@ -125,7 +126,7 @@ export function Exchange({
                 );
             });
         },
-        [run, reset, scope, t, uuid],
+        [run, reset, scope, uuid],
     );
     const showExport = React.useCallback(() => inspect(null), [inspect]);
     const readFile = React.useCallback(
@@ -224,7 +225,7 @@ export function Exchange({
                                     {t("Preview export", "Просмотр экспорта", "Перегляд експорту")}
                                 </Button>
                             </Group>
-                            {error && <p role="alert">{error}</p>}
+                            {error && <p role="alert">{errorMessage(error, t)}</p>}
                             {message && <output>{message}</output>}
                             {preview && (
                                 <>

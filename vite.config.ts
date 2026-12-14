@@ -22,6 +22,7 @@ export default defineConfig({
             output: {
                 codeSplitting: {
                     groups: [
+                        { name: "mantine", test: /node_modules\/@mantine\// },
                         { name: "react", test: /node_modules\/(react|react-dom|scheduler)\// },
                     ],
                 },

@@ -1,6 +1,7 @@
 mod backup;
 mod cli;
 mod diagnostics;
+mod fault;
 mod rates;
 mod settings;
 use diycat_core::{Library, Part, Result};
@@ -53,11 +54,11 @@ async fn background<T: Send + 'static>(
         .await
         .map_err(|err| {
             diagnostics::report(operation, &err);
-            err.to_string()
+            fault::message(&err)
         })?
         .map_err(|err| {
             diagnostics::report(operation, err.as_ref());
-            err.to_string()
+            fault::message(err.as_ref())
         })
 }
 
@@ -311,23 +312,23 @@ async fn save_component(
 
 #[tauri::command]
 fn load_preferences(app: tauri::AppHandle) -> std::result::Result<Option<Interface>, String> {
-    let path = config(&app).map_err(|e| e.to_string())?;
-    if !path.try_exists().map_err(|e| e.to_string())? {
+    let path = config(&app).map_err(|e| fault::message(e.as_ref()))?;
+    if !path.try_exists().map_err(|e| fault::message(&e))? {
         return Ok(None);
     }
     Settings::read(&path)
         .map(|s| Some(s.interface))
         .map_err(|e| {
             diagnostics::report("load_preferences", e.as_ref());
-            e.to_string()
+            fault::message(e.as_ref())
         })
 }
 #[tauri::command]
 fn save_preferences(app: tauri::AppHandle, prefs: Interface) -> std::result::Result<(), String> {
-    let path = config(&app).map_err(|e| e.to_string())?;
+    let path = config(&app).map_err(|e| fault::message(e.as_ref()))?;
     Settings::update(&path, |s| s.interface = prefs).map_err(|e| {
         diagnostics::report("save_preferences", e.as_ref());
-        e.to_string()
+        fault::message(e.as_ref())
     })
 }
 

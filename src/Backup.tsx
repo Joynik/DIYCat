@@ -2,6 +2,7 @@ import { Button, Group, NumberInput, Select, Stack, Switch } from "@mantine/core
 import { invoke } from "@tauri-apps/api/core";
 import * as React from "react";
 
+import { errorMessage } from "./errors";
 import type { Translate } from "./ui";
 
 const hours = Array.from({ length: 24 }, (_, i) => ({
@@ -197,7 +198,7 @@ export function Backup({
                     )}
                 </>
             )}
-            {error && <span role="alert">{error}</span>}
+            {error && <span role="alert">{errorMessage(error, t)}</span>}
         </Stack>
     );
 }

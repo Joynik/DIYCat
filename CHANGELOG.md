@@ -11,6 +11,8 @@
 
 ### Fixed
 
+- Show native validation, storage and CSV errors in the selected language.
+- Split Mantine into a separate bundle to keep the desktop entry point small.
 - Translate slug and email labels in Russian and Ukrainian.
 
 ## 0.4.0 — 2026-12-14

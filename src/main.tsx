@@ -53,6 +53,7 @@ import {
 } from "./catalog";
 import { Details } from "./Details";
 import { Editor } from "./Editor";
+import { errorMessage } from "./errors";
 import { Exchange } from "./Exchange";
 import {
     applyMovement,
@@ -551,12 +552,12 @@ function App({
                     (k) => k.toLowerCase() === entry.name.trim().toLowerCase() && k !== prior?.name,
                 )
             ) {
-                fail(t("Category already exists", "Категория уже есть", "Категорія вже існує"));
+                fail("categoryName");
                 return false;
             }
             const adjusted = applyMovement(parts, prior, entry, entries);
             if (adjusted.some((p) => p.stock < 0)) {
-                fail(t("Insufficient stock", "Недостаточно на складе", "Недостатньо на складі"));
+                fail("stock");
                 return false;
             }
             setBusy(true);
@@ -632,7 +633,7 @@ function App({
                 setBusy(false);
             }
         },
-        [connected, entries, parts, definitions, t, refreshCatalog, paths],
+        [connected, entries, parts, definitions, refreshCatalog, paths],
     );
     const savePart = React.useCallback(
         (p: Part) => {
@@ -750,7 +751,7 @@ function App({
                 onClose={clearError}
                 title={t("Operation failed", "Ошибка", "Помилка")}
             >
-                <p role="alert">{error}</p>
+                <p role="alert">{errorMessage(error, t)}</p>
             </Modal>
             {review && (
                 <RemovalDialog
@@ -1234,12 +1235,13 @@ async function start() {
     }
     root.render(<App initial={initial} library={library} problem={problem} />);
 }
-void start().catch((e: unknown) =>
+void start().catch((reason: unknown) => {
+    const lang = navigator.language.split("-")[0];
+    const t: Translate = (en, ru, uk) => (lang === "ru" ? ru : lang === "uk" ? uk : en);
     root.render(
         <main role="alert">
             <h1>DIYCat</h1>
-            <p>Check ~/.config/diycat/diycat.toml and restart DIYCat.</p>
-            <p>{String(e)}</p>
+            <p>{errorMessage(typeof reason === "string" ? reason : "settings", t)}</p>
         </main>,
-    ),
-);
+    );
+});

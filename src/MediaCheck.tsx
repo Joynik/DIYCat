@@ -2,6 +2,7 @@ import { Button, Group, Modal, Stack } from "@mantine/core";
 import { invoke } from "@tauri-apps/api/core";
 import * as React from "react";
 
+import { errorMessage } from "./errors";
 import type { Translate } from "./ui";
 type Report = { referenced: number; broken: string[]; unused: string[]; removed: number };
 export function MediaCheck({ uuid, t, locked }: { uuid: string; t: Translate; locked: boolean }) {
@@ -38,7 +39,7 @@ export function MediaCheck({ uuid, t, locked }: { uuid: string; t: Translate; lo
             <Button variant="default" disabled={locked} loading={busy} onClick={scan}>
                 {t("Check photos", "Проверить фотографии", "Перевірити фотографії")}
             </Button>
-            {error && <p role="alert">{error}</p>}
+            {error && <p role="alert">{errorMessage(error, t)}</p>}
             {report && (
                 <>
                     <small>

@@ -170,6 +170,14 @@ in descending ID order. The desktop sends the complete ordered list of note IDs 
 `reorder_notes`. An immediate transaction checks the list against the current library and assigns
 one-based ranks. Only changed ranks advance revisions. Ordinary edits preserve the stored rank.
 
+## Desktop error messages
+
+Rust maps failures to short codes in `src-tauri/src/fault.rs`. For example, a rejected unit can
+carry a CSV row and field name. The desktop renders these codes with `src/errors.ts` using the
+current interface language. When preferences cannot load, startup uses the system language.
+Unrecognized failures get a generic translated message. Diagnostics keep only the operation and safe
+error category. The CLI keeps its existing JSON format.
+
 ## Category tree (after 0.3.0)
 
 Drag and drop and the keyboard-accessible move dialog share the same `move_category` command. Both
