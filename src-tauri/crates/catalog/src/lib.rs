@@ -52,6 +52,10 @@ pub struct Part {
     pub values: BTreeMap<String, String>,
     #[serde(default)]
     pub units: BTreeMap<String, String>,
+    #[serde(default)]
+    pub sign_before: BTreeMap<String, String>,
+    #[serde(default)]
+    pub sign_after: BTreeMap<String, String>,
     pub photos: Vec<String>,
     pub interfaces: Vec<String>,
 }

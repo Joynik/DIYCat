@@ -4,6 +4,7 @@
 
 ### Added
 
+- Configure empty fields, number signs, range order, partial pairs and custom choices by category.
 - Delete notes, unlinked components and purchase orders after reviewing their impact.
 - See blocking links and stock changes before confirming deletion.
 - Find items across purchase orders by component, seller, order or tracking number.

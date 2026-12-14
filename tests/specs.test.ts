@@ -2,7 +2,16 @@ import { expect, test } from "bun:test";
 
 import { blank } from "../src/catalog";
 import { emptyEntry } from "../src/ledger";
-import { defaults, displayValue, inheritedRules, issue, plain, type Rule } from "../src/specs";
+import {
+    defaults,
+    displayValue,
+    inheritedRules,
+    issue,
+    normalizeValue,
+    plain,
+    previewFields,
+    type Rule,
+} from "../src/specs";
 
 const en = (label: string) => label;
 const numeric: Rule = {
@@ -62,4 +71,52 @@ test("custom signs and range separators affect display only", () => {
     expect(displayValue({ ...plain, kind: "range", separator: "–" }, "1 ... 2", "V", en)).toBe(
         "1 – 2 V",
     );
+});
+test("empty fields display a localized fallback without modifying the record", () => {
+    const schema = {
+        Water: { ...plain, kind: "boolean", showNoWhenEmpty: true },
+        Modes: { ...plain, kind: "checkbox", showNoWhenEmpty: true },
+        Blank: plain,
+    } satisfies Record<string, Rule>;
+    const part = { ...blank, values: { Modes: "[]" }, units: { Modes: "V" } };
+    expect(previewFields(schema, part, (_en, ru) => ru)).toEqual({
+        Water: "Нет",
+        Modes: "Нет",
+        Blank: "",
+    });
+    expect(part.values).toEqual({ Modes: "[]" });
+    expect(issue({ ...schema.Water, required: true }, "", en)).toBe("Required");
+});
+test("signed numbers, range display and optional second dimension", () => {
+    const range: Rule = {
+        ...plain,
+        kind: "range",
+        showSigns: true,
+        orderedRange: false,
+        allowSingleValue: false,
+    };
+    expect(issue(range, "10 ... -5", en)).toBeNull();
+    expect(issue(range, "0", en)).toBe("Enter both values");
+    expect(displayValue(range, "10 ... -5", "V", en, "", "", "to")).toBe("+10 to -5 V");
+    expect(displayValue(range, "0 ... +1", undefined, en)).toBe("0 … +1");
+    expect(displayValue({ ...range, showSigns: false }, "+1 ... +2", undefined, en)).toBe("1 … 2");
+    const pair: Rule = { ...plain, kind: "pair", requireBothValues: false };
+    expect(normalizeValue(pair, "x0")).toBe("0");
+    expect(issue(pair, "0", en)).toBeNull();
+    expect(
+        displayValue(
+            { ...numeric, allowSignBefore: true, allowSignAfter: true },
+            "0",
+            "V",
+            en,
+            "≤",
+            "max",
+        ),
+    ).toBe("≤ 0 max V");
+});
+test("unrestricted fields accept extra choices but reject duplicates", () => {
+    const rule: Rule = { ...plain, kind: "radio", restrictChoices: false };
+    expect(issue(rule, "custom", en, true)).toBeNull();
+    expect(issue({ ...rule, kind: "checkbox" }, '["custom"]', en)).toBeNull();
+    expect(issue({ ...rule, kind: "checkbox" }, '["A","A"]', en)).toBeTruthy();
 });

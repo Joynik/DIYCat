@@ -207,6 +207,22 @@ Subcategories inherit fields. If two levels define the same name, the highest an
 rejects changes that invalidate a stored value or unit for a retained field. New required fields can
 be filled when you next edit a card.
 
+### Field conditions (after 0.3.0)
+
+Expand a field in the category editor. Subcategories inherit its conditions.
+
+- Enable **Show No when empty** to display a localized No without storing a value or showing a unit.
+- For numbers, allow signs before or after the value. Enter a sign on the component card or select
+  one from the reference list. Each sign overrides the corresponding category prefix or suffix.
+- Ranges accept a single value by default. Disable this option to require both endpoints. Turn off
+  ascending order for descending ranges. Enable signs to show a plus on positive values. An empty
+  separator uses the first local separator, falling back to an ellipsis.
+- Pairs require both values by default. Disable this requirement to keep a single number.
+- Single and multiple choice fields accept listed options by default. Disable the restriction to
+  enter custom values.
+
+If a stricter rule conflicts with stored values or signs, update the affected cards first.
+
 ## Manage reference lists (after 0.2.0)
 
 Open **Reference lists** and choose a list. Enter one name per line. Move lines to change the order,
@@ -262,9 +278,9 @@ favorites and images stay local. Use a library backup to preserve them.
   importing components. New exports include `fields` and `rules` for creating categories. Edit
   existing definitions in the app. Saved category names are permanent.
 - **Components** requires `name` and `category_slug`. Use `spec:Voltage` and `spec_unit:Voltage` for
-  a field named Voltage. Use JSON arrays or semicolon-separated choices for multiple selections.
-  Empty specification cells in bulk imports preserve existing values. Change categories in the
-  editor.
+  a field named Voltage. Use `sign_before:Voltage` and `sign_after:Voltage` for its signs. Use JSON
+  arrays or semicolon-separated choices for multiple selections. Empty specification cells in bulk
+  imports preserve existing values. Change categories in the editor.
 - **Single component** requires one row with the matching slug and a name. This mode edits
   descriptive fields, dimensions and specifications. A blank specification cell clears that value if
   allowed. Omitted columns stay unchanged. Category, location, status, activity, interfaces, power,

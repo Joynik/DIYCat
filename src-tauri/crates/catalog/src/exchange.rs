@@ -220,7 +220,7 @@ impl Library {
                 }
             }
             let mut heads: Vec<_> = BASE.iter().map(|(k, _)| k.to_string()).collect();
-            for prefix in ["spec:", "spec_unit:"] {
+            for prefix in ["spec:", "spec_unit:", "sign_before:", "sign_after:"] {
                 heads.extend(names.iter().map(|k| format!("{prefix}{k}")))
             }
             if heads.len().saturating_mul(parts.len()) > 500_000 {
@@ -232,7 +232,7 @@ impl Library {
                 data["slug"] = json!(key(&p.slug, &uuid, p.id));
                 data["category"] = json!(cats.get(&p.category).ok_or("Missing category")?);
                 let mut values: Vec<_> = BASE.iter().map(|(_, k)| cell(&data[*k])).collect();
-                for map in [&p.values, &p.units] {
+                for map in [&p.values, &p.units, &p.sign_before, &p.sign_after] {
                     values.extend(
                         names
                             .iter()
@@ -312,6 +312,21 @@ fn part_from_row(
             continue;
         };
         let unit = get(row, &format!("spec_unit:{name}"));
+        for (prefix, signs) in [
+            ("sign_before:", &mut p.sign_before),
+            ("sign_after:", &mut p.sign_after),
+        ] {
+            if let Some(sign) = row.get(&format!("{prefix}{name}")) {
+                if !sign.is_empty() && value.trim().is_empty() {
+                    return Err(format!("Missing value: {name}").into());
+                }
+                if !sign.is_empty() {
+                    signs.insert(name.into(), sign.clone());
+                } else if single || !value.is_empty() {
+                    signs.remove(name);
+                }
+            }
+        }
         if value.is_empty() && unit.is_empty() && (!single || !p.values.contains_key(name)) {
             continue;
         }
@@ -405,7 +420,11 @@ impl Library {
                 ) {
                     return Err(format!("Unknown category column: {k}").into());
                 }
-            } else if let Some(name) = k.strip_prefix("spec_unit:") {
+            } else if let Some(name) = k
+                .strip_prefix("spec_unit:")
+                .or_else(|| k.strip_prefix("sign_before:"))
+                .or_else(|| k.strip_prefix("sign_after:"))
+            {
                 if !first.contains_key(&format!("spec:{name}")) {
                     return Err(format!("Missing spec:{name}").into());
                 }
@@ -614,6 +633,35 @@ mod tests {
             )
             .is_err()
         );
+        Ok(())
+    }
+    #[test]
+    fn csv_roundtrip_preserves_individual_signs_and_display_rules() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut lib = Library::create(root.path())?;
+        lib.save_entry(serde_json::from_value(json!({
+          "kind":"category","name":"C","id":-1,"revision":0,"fields":["N"],
+          "rules":{"N":{"kind":"number","allowSignBefore":true,"allowSignAfter":true,"showNoWhenEmpty":true}}
+        }))?)?;
+        lib.save(Part {
+            id: -1,
+            name: "Example".into(),
+            category: "C".into(),
+            values: BTreeMap::from([("N".into(), "12".into())]),
+            sign_before: BTreeMap::from([("N".into(), "+".into())]),
+            sign_after: BTreeMap::from([("N".into(), "%".into())]),
+            ..Default::default()
+        })?;
+        let target = tempfile::tempdir()?;
+        let mut other = Library::create(target.path())?;
+        for scope in [Scope::Categories, Scope::Products] {
+            apply(&mut other, scope, &lib.export_csv(scope)?.csv.unwrap())?;
+        }
+        let row = other.cards()?.pop().unwrap();
+        assert_eq!(row.sign_before["N"], "+");
+        assert_eq!(row.sign_after["N"], "%");
+        assert_eq!(row.values["N"], "12");
+        assert_eq!(other.category_rules()?, lib.category_rules()?);
         Ok(())
     }
     #[test]

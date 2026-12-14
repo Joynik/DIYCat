@@ -18,6 +18,14 @@ export type Rule = {
     prefix?: string;
     suffix?: string;
     separator?: string;
+    showNoWhenEmpty?: boolean;
+    allowSignBefore?: boolean;
+    allowSignAfter?: boolean;
+    allowSingleValue?: boolean;
+    orderedRange?: boolean;
+    showSigns?: boolean;
+    requireBothValues?: boolean;
+    restrictChoices?: boolean;
     units: string[];
     options: string[];
     min: string;
@@ -77,11 +85,25 @@ export function choices(value: string): string[] | null {
 }
 const numeric = (v: string) =>
     /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(v) && Number.isFinite(Number(v));
+export function normalizeValue(rule: Rule, value: string) {
+    const split =
+        rule.kind === "pair" && rule.requireBothValues === false
+            ? "x"
+            : rule.kind === "range" && rule.allowSingleValue !== false
+              ? " ... "
+              : "";
+    return split && value.startsWith(split) ? value.slice(split.length) : value;
+}
 export function issue(rule: Rule, value: string, t: Translate, definition = false) {
+    value = normalizeValue(rule, value);
     const { kind, required, options, min, max } = rule;
     const invalid = t("Check the value", "Проверьте значение", "Перевірте значення");
     if (definition) {
-        if ((kind === "radio" || kind === "checkbox") && !options.length) {
+        if (
+            (kind === "radio" || kind === "checkbox") &&
+            rule.restrictChoices !== false &&
+            !options.length
+        ) {
             return t("Add choices", "Добавьте варианты", "Додайте варіанти");
         }
         if (
@@ -108,17 +130,23 @@ export function issue(rule: Rule, value: string, t: Translate, definition = fals
     if (kind === "range" || kind === "pair") {
         const pair = kind === "pair";
         const args = value.split(pair ? "x" : " ... ");
-        if (args.length > 2 || !args.every(numeric) || (pair && args.length !== 2)) {
+        if (
+            (args.length !== 2 || args.includes("")) &&
+            (pair ? rule.requireBothValues !== false : rule.allowSingleValue === false)
+        ) {
+            return t("Enter both values", "Введите оба значения", "Введіть обидва значення");
+        }
+        if (args.length > 2 || !args.every(numeric)) {
             return invalid;
         }
-        if (!pair && Number(args[0]) > Number(args[1])) {
+        if (!pair && rule.orderedRange !== false && Number(args[0]) > Number(args[1])) {
             return t("Check range order", "Проверьте порядок границ", "Перевірте порядок меж");
         }
     }
     if (kind === "boolean" && value !== "true" && value !== "false") {
         return invalid;
     }
-    if (kind === "radio" && !options.includes(value)) {
+    if (kind === "radio" && rule.restrictChoices !== false && !options.includes(value)) {
         return invalid;
     }
     if (kind === "checkbox") {
@@ -127,16 +155,29 @@ export function issue(rule: Rule, value: string, t: Translate, definition = fals
             !selected ||
             (required && !selected.length) ||
             new Set(selected).size !== selected.length ||
-            selected.some((x) => !options.includes(x))
+            selected.some(
+                (x) =>
+                    !x.trim() ||
+                    x.trim() !== x ||
+                    (rule.restrictChoices !== false && !options.includes(x)),
+            )
         ) {
             return invalid;
         }
     }
     return null;
 }
-export function displayValue(rule: Rule, value: string, unit: string | undefined, t: Translate) {
-    if (!value) {
-        return "";
+export function displayValue(
+    rule: Rule,
+    value: string,
+    unit: string | undefined,
+    t: Translate,
+    before = "",
+    after = "",
+    separator = "…",
+) {
+    if (!value.trim() || (rule.kind === "checkbox" && choices(value)?.length === 0)) {
+        return rule.showNoWhenEmpty ? t("No", "Нет", "Ні") : "";
     }
     let text = value;
     if (rule.kind === "checkbox") {
@@ -149,10 +190,36 @@ export function displayValue(rule: Rule, value: string, unit: string | undefined
         text = value.replace("x", " × ");
     }
     if (rule.kind === "range") {
-        text = value.split(" ... ").join(" " + (rule.separator || "…") + " ");
+        text = value
+            .split(" ... ")
+            .map((v) => (rule.showSigns && Number(v) > 0 ? "+" : "") + v.replace(/^\+/, ""))
+            .join(" " + (rule.separator || separator) + " ");
     }
     if (rule.kind === "number") {
-        text = (rule.prefix ?? "") + value + (rule.suffix ?? "");
+        text =
+            (rule.allowSignBefore && before ? before + " " : (rule.prefix ?? "")) +
+            value +
+            (rule.allowSignAfter && after ? " " + after : (rule.suffix ?? ""));
     }
     return text && unit ? text + " " + unit : text;
+}
+
+const get = (map: Record<string, string>, key: string) => (Object.hasOwn(map, key) ? map[key] : "");
+export function previewFields(schema: Rules, part: Part, t: Translate, separator?: string) {
+    const { values, units } = defaults(schema, part);
+    const keys = new Set([...Object.keys(schema), ...Object.keys(values)]);
+    return Object.fromEntries(
+        Array.from(keys, (key) => [
+            key,
+            displayValue(
+                fieldRule(schema, key),
+                get(values, key),
+                get(units, key),
+                t,
+                get(part.signBefore, key),
+                get(part.signAfter, key),
+                separator,
+            ),
+        ]),
+    );
 }

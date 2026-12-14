@@ -38,7 +38,7 @@ import { PurchaseItems } from "./PurchaseItems";
 import { References } from "./References";
 import { type AskRemoval, RemoveButton } from "./RemovalDialog";
 import { Definitions } from "./Specifications";
-import { fieldRule, issue, type Rule } from "./specs";
+import { fieldRule, issue, normalizeValue, type Rule } from "./specs";
 import { desktop } from "./storage";
 import { Photo, Picture, status, Tool, type Translate, translate } from "./ui";
 
@@ -357,7 +357,10 @@ function EntryForm({
         <form
             onSubmit={form.onSubmit(async (data) => {
                 const rules = Object.fromEntries(
-                    data.fields.map((key) => [key, fieldRule(data.rules, key)]),
+                    data.fields.map((key) => {
+                        const rule = fieldRule(data.rules, key);
+                        return [key, { ...rule, initial: normalizeValue(rule, rule.initial) }];
+                    }),
                 );
                 if (await save({ ...data, rules })) {
                     done();

@@ -48,12 +48,13 @@ import {
     categoryPaths,
     type Entry,
     localFields,
+    reference,
     statusOptions,
 } from "./ledger";
 import { Appearance, EmptyPanel, PreferencesPage } from "./Preferences";
 import { removeDemo, type Review, reviewRemoval } from "./removal";
 import { type AskRemoval, RemovalDialog, RemoveButton } from "./RemovalDialog";
-import { defaults, displayValue, fieldRule, inheritedRules } from "./specs";
+import { inheritedRules, previewFields } from "./specs";
 import {
     desktop,
     type Library,
@@ -250,14 +251,8 @@ function App({
             return {};
         }
         const schema = rules.get(item.category) ?? {};
-        const { values, units } = defaults(schema, item);
-        return Object.fromEntries(
-            Object.entries(values).map(([key, value]) => [
-                key,
-                displayValue(fieldRule(schema, key), value, units[key], t),
-            ]),
-        );
-    }, [item, rules, t]);
+        return previewFields(schema, item, t, reference(entries, "separators")[0]);
+    }, [item, rules, t, entries]);
     const reset = React.useCallback(() => {
         search("");
         filter(["", "", "", ""]);

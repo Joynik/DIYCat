@@ -20,7 +20,7 @@ import { bins, type Part } from "./catalog";
 import { Gallery } from "./Gallery";
 import { type Entry, reference, statusOptions } from "./ledger";
 import { Specification } from "./Specifications";
-import { defaults, fieldRule, issue, type Rules } from "./specs";
+import { defaults, fieldRule, issue, normalizeValue, type Rules } from "./specs";
 import { type Translate, translate } from "./ui";
 
 const dimensions = ["width", "length", "height"] as const;
@@ -85,7 +85,12 @@ export function Editor({
             ) {
                 return;
             }
-            setValues({ category: v, ...defaults(rules.get(v) ?? {}) });
+            setValues({
+                category: v,
+                signBefore: {},
+                signAfter: {},
+                ...defaults(rules.get(v) ?? {}),
+            });
             markSubmitted(false);
         },
         [setValues, p.category, p.values, t, rules],
@@ -101,6 +106,12 @@ export function Editor({
     const changeSpec = React.useCallback(
         (key: string, value: string) =>
             setFieldValue("values", (old) => ({ ...old, [key]: value })),
+        [setFieldValue],
+    );
+    const signs = React.useMemo(() => reference(entries, "signs"), [entries]);
+    const changeSign = React.useCallback(
+        (key: string, side: "signBefore" | "signAfter", v: string) =>
+            setFieldValue(side, (old) => ({ ...old, [key]: v })),
         [setFieldValue],
     );
     const changeUnit = React.useCallback(
@@ -125,7 +136,25 @@ export function Editor({
                         setTab("specs");
                         return;
                     }
-                    save({ ...data, name: data.name.trim() });
+                    const values = Object.fromEntries(
+                        Object.entries(data.values).map(([key, value]) => [
+                            key,
+                            normalizeValue(fieldRule(rules.get(data.category), key), value),
+                        ]),
+                    );
+                    const clean = (map: Record<string, string>) =>
+                        Object.fromEntries(
+                            Object.entries(map)
+                                .filter(([key, v]) => v.trim() && values[key]?.trim())
+                                .map(([key, v]) => [key, v.trim()]),
+                        );
+                    save({
+                        ...data,
+                        values,
+                        signBefore: clean(data.signBefore),
+                        signAfter: clean(data.signAfter),
+                        name: data.name.trim(),
+                    });
                 },
                 () => setTab("details"),
             )}
@@ -252,6 +281,16 @@ export function Editor({
                                             rule={fieldRule(rules.get(p.category), k)}
                                             change={changeSpec}
                                             changeUnit={changeUnit}
+                                            signs={signs}
+                                            before={
+                                                Object.hasOwn(p.signBefore, k)
+                                                    ? p.signBefore[k]
+                                                    : ""
+                                            }
+                                            after={
+                                                Object.hasOwn(p.signAfter, k) ? p.signAfter[k] : ""
+                                            }
+                                            changeSign={changeSign}
                                             submitted={submitted}
                                             t={t}
                                         />

@@ -64,6 +64,12 @@ function Value({ t, name, rule, value, change, definition = false, submitted = f
         (v: number | string) => set(v === "" ? a : a + separator + v),
         [a, separator, set],
     );
+    if (kind === "radio" && rule.restrictChoices === false) {
+        return <Autocomplete {...attrs} value={value} data={options} onChange={set} />;
+    }
+    if (kind === "checkbox" && rule.restrictChoices === false) {
+        return <TagsInput {...attrs} value={selected} data={options} onChange={multiple} />;
+    }
     if (kind === "radio" || kind === "boolean") {
         return (
             <Select
@@ -128,7 +134,19 @@ export function Specification({
     changeUnit,
     submitted,
     label,
-}: Props & { label: string; unit: string; changeUnit: (name: string, unit: string) => void }) {
+    signs,
+    before,
+    after,
+    changeSign,
+}: Props & {
+    signs: string[];
+    before: string;
+    after: string;
+    changeSign: (name: string, side: "signBefore" | "signAfter", v: string) => void;
+    label: string;
+    unit: string;
+    changeUnit: (name: string, unit: string) => void;
+}) {
     const select = React.useCallback(
         (v: string | null) => {
             if (v) {
@@ -137,32 +155,66 @@ export function Specification({
         },
         [changeUnit, name],
     );
+    const setBefore = React.useCallback(
+        (v: string) => changeSign(name, "signBefore", v),
+        [changeSign, name],
+    );
+    const setAfter = React.useCallback(
+        (v: string) => changeSign(name, "signAfter", v),
+        [changeSign, name],
+    );
     const update = React.useCallback((_: string, v: string) => change(name, v), [change, name]);
     return (
-        <Group wrap="nowrap" align="end" gap="xs">
-            <div className="spacer">
-                <Value
-                    t={t}
-                    name={label}
-                    rule={rule}
-                    value={value}
-                    change={update}
-                    submitted={submitted}
-                />
-            </div>
-            {rule.units.length > 1 ? (
-                <Select
-                    w="30%"
-                    allowDeselect={false}
-                    label={t("Unit", "Единица", "Одиниця")}
-                    data={rule.units}
-                    value={unit}
-                    onChange={select}
-                />
-            ) : (
-                unit && <Text>{unit}</Text>
+        <Stack gap="xs">
+            <Group wrap="nowrap" align="end" gap="xs">
+                <div className="spacer">
+                    <Value
+                        t={t}
+                        name={label}
+                        rule={rule}
+                        value={value}
+                        change={update}
+                        submitted={submitted}
+                    />
+                </div>
+                {rule.units.length > 1 ? (
+                    <Select
+                        w="30%"
+                        allowDeselect={false}
+                        label={t("Unit", "Единица", "Одиниця")}
+                        data={rule.units}
+                        value={unit}
+                        onChange={select}
+                    />
+                ) : (
+                    unit && <Text>{unit}</Text>
+                )}
+            </Group>
+            {rule.kind === "number" && (rule.allowSignBefore || rule.allowSignAfter) && (
+                <Group grow>
+                    {rule.allowSignBefore && (
+                        <Autocomplete
+                            maxLength={64}
+                            data={signs}
+                            label={t("Sign before", "Знак перед числом", "Знак перед числом")}
+                            placeholder={rule.prefix}
+                            value={before}
+                            onChange={setBefore}
+                        />
+                    )}
+                    {rule.allowSignAfter && (
+                        <Autocomplete
+                            maxLength={64}
+                            data={signs}
+                            label={t("Sign after", "Знак после числа", "Знак після числа")}
+                            placeholder={rule.suffix}
+                            value={after}
+                            onChange={setAfter}
+                        />
+                    )}
+                </Group>
             )}
-        </Group>
+        </Stack>
     );
 }
 type Config = {
@@ -188,11 +240,17 @@ function Configure({ lists, t, name, rule, update }: Config) {
                     ...plain,
                     kind: v,
                     required: rule.required,
+                    showNoWhenEmpty: rule.showNoWhenEmpty,
                     units: rule.units,
                 });
             }
         },
         [update, name, rule],
+    );
+    const toggle = React.useCallback(
+        (e: React.ChangeEvent<HTMLInputElement>) =>
+            patch({ [e.currentTarget.name]: e.currentTarget.checked }),
+        [patch],
     );
     const prefix = React.useCallback((v: string) => patch({ prefix: v }), [patch]);
     const suffix = React.useCallback((v: string) => patch({ suffix: v }), [patch]);
@@ -265,7 +323,7 @@ function Configure({ lists, t, name, rule, update }: Config) {
                                 "Разделитель диапазона",
                                 "Роздільник діапазону",
                             )}
-                            placeholder="…"
+                            placeholder={lists.separators[0] || "…"}
                             data={lists.separators}
                             value={rule.separator ?? ""}
                             onChange={separator}
@@ -294,6 +352,90 @@ function Configure({ lists, t, name, rule, update }: Config) {
                             />
                         </SimpleGrid>
                     )}
+                    <SimpleGrid cols={2}>
+                        {rule.kind === "number" && (
+                            <>
+                                <Switch
+                                    name="allowSignBefore"
+                                    label={t(
+                                        "Allow a sign before each value",
+                                        "Знак перед числом в карточке",
+                                        "Знак перед числом у картці",
+                                    )}
+                                    checked={!!rule.allowSignBefore}
+                                    onChange={toggle}
+                                />
+                                <Switch
+                                    name="allowSignAfter"
+                                    label={t(
+                                        "Allow a sign after each value",
+                                        "Знак после числа в карточке",
+                                        "Знак після числа у картці",
+                                    )}
+                                    checked={!!rule.allowSignAfter}
+                                    onChange={toggle}
+                                />
+                            </>
+                        )}
+                        {rule.kind === "range" && (
+                            <>
+                                <Switch
+                                    name="allowSingleValue"
+                                    label={t(
+                                        "Allow a single value",
+                                        "Разрешить одно значение",
+                                        "Дозволити одне значення",
+                                    )}
+                                    checked={rule.allowSingleValue !== false}
+                                    onChange={toggle}
+                                />
+                                <Switch
+                                    name="orderedRange"
+                                    label={t(
+                                        "Require ascending order",
+                                        "Границы по возрастанию",
+                                        "Межі за зростанням",
+                                    )}
+                                    checked={rule.orderedRange !== false}
+                                    onChange={toggle}
+                                />
+                                <Switch
+                                    name="showSigns"
+                                    label={t(
+                                        "Show + for positive values",
+                                        "Показывать + у положительных чисел",
+                                        "Показувати + у додатних чисел",
+                                    )}
+                                    checked={!!rule.showSigns}
+                                    onChange={toggle}
+                                />
+                            </>
+                        )}
+                        {rule.kind === "pair" && (
+                            <Switch
+                                name="requireBothValues"
+                                label={t(
+                                    "Require both numbers",
+                                    "Требовать оба числа",
+                                    "Вимагати обидва числа",
+                                )}
+                                checked={rule.requireBothValues !== false}
+                                onChange={toggle}
+                            />
+                        )}
+                        {(rule.kind === "checkbox" || rule.kind === "radio") && (
+                            <Switch
+                                name="restrictChoices"
+                                label={t(
+                                    "Limit to listed choices",
+                                    "Только варианты из списка",
+                                    "Лише варіанти зі списку",
+                                )}
+                                checked={rule.restrictChoices !== false}
+                                onChange={toggle}
+                            />
+                        )}
+                    </SimpleGrid>
                     <Value
                         t={t}
                         name={name}
@@ -302,6 +444,16 @@ function Configure({ lists, t, name, rule, update }: Config) {
                         change={initial}
                         submitted
                         definition
+                    />
+                    <Switch
+                        name="showNoWhenEmpty"
+                        label={t(
+                            "Show “No” when empty",
+                            "Показывать «Нет» для пустого поля",
+                            "Показувати «Ні» для порожнього поля",
+                        )}
+                        checked={!!rule.showNoWhenEmpty}
+                        onChange={toggle}
                     />
                     <Switch
                         label={t("Required", "Обязательное поле", "Обов’язкове поле")}

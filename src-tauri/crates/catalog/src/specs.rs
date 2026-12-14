@@ -18,8 +18,8 @@ pub enum FieldKind {
     Checkbox,
 }
 
-#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Rule {
     pub(crate) kind: FieldKind,
     options: Vec<String>,
@@ -29,11 +29,43 @@ pub struct Rule {
     suffix: String,
     separator: String,
     required: bool,
+    show_no_when_empty: bool,
+    allow_sign_before: bool,
+    allow_sign_after: bool,
+    show_signs: bool,
+    allow_single_value: bool,
+    ordered_range: bool,
+    require_both_values: bool,
+    restrict_choices: bool,
     min: String,
     max: String,
 }
 pub type Rules = BTreeMap<String, Rule>;
 
+impl Default for Rule {
+    fn default() -> Self {
+        Self {
+            kind: FieldKind::String,
+            options: Vec::new(),
+            units: Vec::new(),
+            initial: String::new(),
+            prefix: String::new(),
+            suffix: String::new(),
+            separator: String::new(),
+            required: false,
+            show_no_when_empty: false,
+            allow_sign_before: false,
+            allow_sign_after: false,
+            show_signs: false,
+            allow_single_value: true,
+            ordered_range: true,
+            require_both_values: true,
+            restrict_choices: true,
+            min: String::new(),
+            max: String::new(),
+        }
+    }
+}
 fn number(value: &str) -> Result<f64> {
     let v = value.trim().parse::<f64>()?;
     if !v.is_finite() {
@@ -50,9 +82,10 @@ fn distinct(items: &[String]) -> bool {
 impl Rule {
     fn check(&self) -> Result<()> {
         use FieldKind::*;
-        if [&self.prefix, &self.suffix, &self.separator]
-            .iter()
-            .any(|s| s.chars().count() > 120)
+        if (self.kind != Number && (self.allow_sign_before || self.allow_sign_after))
+            || [&self.prefix, &self.suffix, &self.separator]
+                .iter()
+                .any(|s| s.chars().count() > 120)
             || (self.kind != Number && (!self.prefix.is_empty() || !self.suffix.is_empty()))
             || (self.kind != Range && !self.separator.is_empty())
         {
@@ -61,7 +94,9 @@ impl Rule {
         if !distinct(&self.options) || !distinct(&self.units) {
             return Err("Expected distinct, nonempty options and units".into());
         }
-        if matches!(self.kind, Radio | Checkbox) == self.options.is_empty() {
+        if matches!(self.kind, Radio | Checkbox) && self.restrict_choices && self.options.is_empty()
+            || !matches!(self.kind, Radio | Checkbox) && !self.options.is_empty()
+        {
             return Err("Check the available choices".into());
         }
         if self.kind != Number && (!self.min.is_empty() || !self.max.is_empty()) {
@@ -101,31 +136,36 @@ impl Rule {
             }
             Range => {
                 if let Some((from, to)) = value.split_once(" ... ") {
-                    if number(from)? > number(to)? {
+                    if number(from)? > number(to)? && self.ordered_range {
                         return Err("Reversed range".into());
                     }
+                } else if self.allow_single_value {
+                    number(value)?;
+                } else {
+                    return Err("Both range limits are required".into());
+                }
+            }
+            Pair => {
+                if let Some((a, b)) = value.split_once('x') {
+                    number(a)?;
+                    number(b)?;
+                } else if self.require_both_values {
+                    return Err("Both dimensions are required".into());
                 } else {
                     number(value)?;
                 }
             }
-            Pair => {
-                let (a, b) = value
-                    .split_once('x')
-                    .ok_or("Both dimensions are required")?;
-                number(a)?;
-                number(b)?;
-            }
             Boolean if !matches!(value, "true" | "false") => {
                 return Err("Expected true or false".into());
             }
-            Radio if !self.options.iter().any(|item| item == value) => {
+            Radio if self.restrict_choices && !self.options.iter().any(|item| item == value) => {
                 return Err("Unknown option".into());
             }
             Checkbox => {
                 let items: Vec<std::string::String> = serde_json::from_str(value)?;
                 if (self.required && items.is_empty())
                     || !distinct(&items)
-                    || items.iter().any(|v| !self.options.contains(v))
+                    || (self.restrict_choices && items.iter().any(|v| !self.options.contains(v)))
                 {
                     return Err("Check selected options".into());
                 }
@@ -175,11 +215,27 @@ pub fn check_existing(db: &Connection, previous: &BTreeMap<String, Rules>) -> Re
         }
         for row in statement.query_map([&category], |row| row.get::<_, String>(0))? {
             let card: Part = serde_json::from_str(&row?)?;
+            if card
+                .sign_before
+                .keys()
+                .chain(card.sign_after.keys())
+                .any(|k| !rules.contains_key(k))
+            {
+                return Err(format!(
+                    "Clear saved number signs on {} before removing the field",
+                    card.name
+                )
+                .into());
+            }
             for (name, rule) in &rules {
                 let Some(value) = card.values.get(name).filter(|v| !v.is_empty()) else {
                     continue;
                 };
                 if rule.validate(value).is_err()
+                    || (card.sign_before.contains_key(name)
+                        && (rule.kind != FieldKind::Number || !rule.allow_sign_before))
+                    || (card.sign_after.contains_key(name)
+                        && (rule.kind != FieldKind::Number || !rule.allow_sign_after))
                     || card
                         .units
                         .get(name)
@@ -225,6 +281,27 @@ pub fn apply(db: &Connection, part: &mut Part) -> Result<()> {
             }
         }
     }
+    for (signs, before) in [(&mut part.sign_before, true), (&mut part.sign_after, false)] {
+        signs.retain(|k, v| {
+            !v.is_empty() && part.values.get(k).is_some_and(|n| !n.trim().is_empty())
+        });
+        for (name, sign) in signs {
+            let allowed = all
+                .get(&part.category)
+                .and_then(|rules| rules.get(name))
+                .is_some_and(|rule| {
+                    rule.kind == FieldKind::Number
+                        && if before {
+                            rule.allow_sign_before
+                        } else {
+                            rule.allow_sign_after
+                        }
+                });
+            if !allowed || sign.trim() != sign || sign.chars().count() > 64 {
+                return Err(format!("{name}: Invalid number sign").into());
+            }
+        }
+    }
     if part.units.keys().any(|name| {
         !part.values.contains_key(name)
             && !all
@@ -250,6 +327,59 @@ impl Library {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn configurable_range_pair_and_choice_rules() -> Result<()> {
+        let range: Rule = serde_json::from_value(
+            json!({"kind":"range","allowSingleValue":false,"orderedRange":false,"showSigns":true}),
+        )?;
+        range.validate("15 ... -5")?;
+        assert!(range.validate("15").is_err());
+        assert!(range.validate("15 ... NaN").is_err());
+        let pair: Rule = serde_json::from_value(json!({"kind":"pair","requireBothValues":false}))?;
+        pair.validate("0")?;
+        assert!(pair.validate("1x").is_err());
+        for kind in ["radio", "checkbox"] {
+            let flexible: Rule = serde_json::from_value(
+                json!({"kind":kind,"restrictChoices":false,"required":true}),
+            )?;
+            flexible.check()?;
+            flexible.validate(if kind == "radio" { "New" } else { r#"["New"]"# })?;
+            assert!(flexible.validate("").is_err());
+        }
+        assert_eq!(Rule::default(), serde_json::from_value(json!({}))?);
+        Ok(())
+    }
+
+    #[test]
+    fn signed_values_are_checked_on_preview_and_rule_changes() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut lib = Library::create(tmp.path())?;
+        let mut category = lib.save_entry(serde_json::from_value(json!({
+            "kind":"category","name":"Parts","id":-1,"revision":0,"fields":["Current"],
+            "rules":{"Current":{"kind":"number","allowSignBefore":true,"showNoWhenEmpty":true}}
+        }))?)?;
+        let mut p = Part {
+            id: -1,
+            name: "Example".into(),
+            category: "Parts".into(),
+            ..Default::default()
+        };
+        assert!(lib.preview(p.clone())?.values.is_empty());
+        p.values.insert("Current".into(), "0".into());
+        p.sign_before.insert("Current".into(), "≤".into());
+        p.sign_after.insert("Current".into(), "%".into());
+        assert!(lib.preview(p.clone()).is_err());
+        p.sign_after.clear();
+        let preview = lib.preview(p)?;
+        assert_eq!(preview.values["Current"], "0");
+        let mut saved = lib.save(preview)?;
+        category.rules.get_mut("Current").unwrap().allow_sign_before = false;
+        assert!(lib.save_entry(category.clone()).is_err());
+        saved.values.clear();
+        assert!(lib.save(saved)?.sign_before.is_empty());
+        lib.save_entry(category)?;
+        Ok(())
+    }
     #[test]
     fn typed_fields_reject_invalid_values_and_limits() -> Result<()> {
         for (kind, valid, invalid) in [

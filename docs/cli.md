@@ -60,8 +60,8 @@ revision has changed, review the latest card before trying to save again.
 
 Run `"$app" schema` to inspect the effective rules for each category. Use strings in `values`. Send
 a number as `"5"`, a range as `"2 ... 8"` or `"2"`, a pair as `"12x5"` and a boolean as `"true"` or
-`"false"`. Use an exact option for single choice. Encode multiple choices as a JSON array inside a
-string.
+`"false"`. Use an exact option when `restrictChoices` is enabled. Encode multiple choices as a JSON
+array inside a string.
 
 ```json
 {"values":{"Voltage":"5","Modes":"[\"A\",\"B\"]"},"units":{"Voltage":"V"}}
@@ -69,3 +69,15 @@ string.
 
 Use field names and units from your library. Supplying `units` replaces the whole map. Inspect
 `after` in a dry run to check defaults and selected units before saving.
+
+## Field conditions (after 0.3.0)
+
+Check the inherited schema before editing. For numeric fields with `allowSignBefore` or
+`allowSignAfter`, send signs separately. Each supplied map replaces the corresponding map.
+
+```json
+{"values":{"Voltage":"5"},"signBefore":{"Voltage":"≤"},"units":{"Voltage":"V"}}
+```
+
+Respect `allowSingleValue` and `orderedRange` for ranges and `requireBothValues` for pairs. The
+display flags `showSigns` and `showNoWhenEmpty` do not change the stored values.
