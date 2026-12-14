@@ -29,6 +29,15 @@ In demo mode, the window keeps sample data from `src/catalog.ts` in memory. For 
 reopening a library, the core opens SQLite without the create flag. It stops if the path is
 unavailable or the library identifier has changed.
 
+## Window startup
+
+Tauri creates a hidden main window. The client requests settings and the library concurrently. After
+React commits the initial view or settings error, the client waits for two animation frame callbacks
+before asking Rust to show the window. If WebKit suspends frame callbacks, the client flushes layout
+after 250 ms and requests display. Photos continue loading on demand. The initial focus uses the
+loaded snapshot. After losing focus, the window refreshes on return when no edit or write is in
+progress.
+
 ## Card revisions and photos
 
 The core checks the revision, updates the card and records its history in one SQLite transaction. It

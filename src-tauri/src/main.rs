@@ -332,6 +332,11 @@ fn save_preferences(app: tauri::AppHandle, prefs: Interface) -> std::result::Res
     })
 }
 
+#[tauri::command]
+fn show_ready_window(window: tauri::WebviewWindow) -> std::result::Result<(), String> {
+    window.show().map_err(|err| err.to_string())
+}
+
 fn main() {
     if std::env::args_os().nth(1).is_some_and(|v| {
         !v.to_string_lossy().starts_with("-psn") && !v.to_string_lossy().starts_with("-NS")
@@ -343,6 +348,7 @@ fn main() {
             backup::maintenance,
             rates::rates,
             rates::cash_rate,
+            show_ready_window,
             load_preferences,
             save_preferences,
             load_library,

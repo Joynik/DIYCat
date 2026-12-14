@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-14
+
+### Added
+
+- See stock levels, low-stock items, active projects and pending purchases in Overview.
+- Expand category branches and see parent folders when searching.
+- Generate editable slugs from Russian and Ukrainian names and resolve duplicate slugs.
+- Use the DIYCat agent skill for guided CLI edits with compact previews.
+
+### Changed
+
+- Choose a language from a dropdown. Find reference lists and CSV import and export in Settings.
+- Edit individual reference values and status codes, and configure specifications in compact rows.
+
+### Fixed
+
+- Remove duplicate and unlabeled sidebar destinations.
+- Prepare the initial view before showing the window and avoid reloading the catalog on first focus.
+
 ## 0.5.0 — 2026-12-14
 
 ### Added

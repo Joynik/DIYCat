@@ -235,7 +235,13 @@ function App({
     const [draft, edit] = useState<Part | null>(null);
     useEffect(() => {
         let active = true;
+        let refocus = !document.hasFocus() && windowShown;
+        const blur = () => {
+            refocus = true;
+        };
         const refresh = () => {
+            if (!refocus) return;
+            refocus = false;
             if (!connected || busy || draft || editing || review) {
                 return;
             }
@@ -253,9 +259,11 @@ function App({
                     }
                 });
         };
+        window.addEventListener("blur", blur);
         window.addEventListener("focus", refresh);
         return () => {
             active = false;
+            window.removeEventListener("blur", blur);
             window.removeEventListener("focus", refresh);
         };
     }, [connected, path, busy, draft, editing, review]);
@@ -1254,27 +1262,59 @@ function App({
         </MantineProvider>
     );
 }
+let windowShown = false;
+
+function InitialView({ children }: { children: React.ReactNode }) {
+    React.useLayoutEffect(() => {
+        if (!desktop || windowShown) return;
+        let frame = 0;
+        const cancel = () => {
+            clearTimeout(timeout);
+            cancelAnimationFrame(frame);
+        };
+        const reveal = () => {
+            cancel();
+            // Hidden WebKit windows may suspend animation frames. Flush layout on that path.
+            document.documentElement.getBoundingClientRect();
+            void invoke("show_ready_window").then(() => {
+                windowShown = true;
+            });
+        };
+        const timeout = window.setTimeout(reveal, 250);
+        frame = requestAnimationFrame(() => {
+            frame = requestAnimationFrame(reveal);
+        });
+        return cancel;
+    }, []);
+    return children;
+}
+
 const root = createRoot(document.getElementById("root")!);
 async function start() {
-    const initial = await loadPreferences();
-    let library: Library | null = null;
-    let problem = "";
-    if (desktop) {
-        try {
-            library = await openLibrary();
-        } catch (e) {
-            problem = String(e);
-        }
-    }
-    root.render(<App initial={initial} library={library} problem={problem} />);
+    const [initial, result] = await Promise.all([
+        loadPreferences(),
+        desktop
+            ? openLibrary().then(
+                  (library) => ({ library, problem: "" }),
+                  (error: unknown) => ({ library: null, problem: String(error) }),
+              )
+            : { library: null, problem: "" },
+    ]);
+    root.render(
+        <InitialView>
+            <App initial={initial} {...result} />
+        </InitialView>,
+    );
 }
 void start().catch((reason: unknown) => {
     const lang = navigator.language.split("-")[0];
     const t: Translate = (en, ru, uk) => (lang === "ru" ? ru : lang === "uk" ? uk : en);
     root.render(
-        <main role="alert">
-            <h1>DIYCat</h1>
-            <p>{errorMessage(typeof reason === "string" ? reason : "settings", t)}</p>
-        </main>,
+        <InitialView>
+            <main role="alert">
+                <h1>DIYCat</h1>
+                <p>{errorMessage(typeof reason === "string" ? reason : "settings", t)}</p>
+            </main>
+        </InitialView>,
     );
 });
