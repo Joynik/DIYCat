@@ -148,3 +148,15 @@ details. Identical components may appear on multiple purchase lines. The SQLite 
 aggregates quantities by order and component within the existing save transaction. Replacing the
 previous positions prevents repeated saves from increasing stock twice. Project and expense lines
 still require unique components. Only the reserved status code `received` posts a receipt.
+
+### Guarded deletion
+
+The desktop sends the library UUID, record kind, ID, revision and reviewed stock balances. The core
+checks links and receipt quantities in an immediate SQLite transaction. Each receipt uses the
+aggregated quantities in positions. A mismatch rolls back the entire transaction, including any
+component history changes.
+
+The first successful deletion creates a single removal_state row. It records the highest deleted IDs
+in the component and entry sequences and a deletion counter. New records skip deleted IDs. The
+counter invalidates CSV previews and changes the backup fingerprint even if creating and deleting
+records restores the previous revision counts. The database snapshot includes this row.

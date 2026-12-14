@@ -130,6 +130,23 @@ In **Settings**, under **Statuses**, open **Purchases**. Enter one pending stage
 default first. The built-in codes are `ordered` and `in_transit`. DIYCat always supplies
 **Received** separately. Removing a pending stage leaves existing orders unchanged.
 
+## Delete a record (after 0.3.0)
+
+Use the trash button beside a note or an order in **Purchases → Orders**. For a component, select
+its card and use the trash button in **Quick view**. Check the name and ID before choosing
+**Delete**. Select **Cancel** or press Escape to keep the record.
+
+- Deleting a note removes that note only.
+- A component linked to a project, purchase or expense cannot be deleted. The dialog lists the
+  records that use it. Deleting an unlinked card removes its revision history. Image files stay in
+  the library because other cards and projects may use them.
+- Deleting a pending order leaves stock unchanged. For a received order, review each component's
+  current and resulting quantities. DIYCat blocks the entire operation if any balance would become
+  negative. Correct the relevant records first.
+
+Deletion has no undo. Restore a backup into a separate folder if you need an earlier copy. If
+another edit changes the record or the affected stock, review the latest values and try again.
+
 ## Back up and move a library
 
 1. Open **Settings** (**Appearance** in 0.2.0) and click **Choose folder · Google Drive**. Select a

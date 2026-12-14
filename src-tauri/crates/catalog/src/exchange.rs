@@ -419,6 +419,7 @@ impl Library {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut digest = Sha256::new();
         digest.update(serde_json::to_vec(&(&uuid, scope, text))?);
+        digest.update(super::removal::generation(&tx)?.to_le_bytes());
         for sql in [
             "SELECT id,revision FROM entries ORDER BY id",
             "SELECT id,revision FROM components ORDER BY id",

@@ -101,7 +101,19 @@ pub fn restore(archive: &Path, parent: &Path) -> Result<PathBuf> {
 
 impl Library {
     pub fn revision(&self) -> Result<String> {
-        Ok(self.db.query_row("SELECT (SELECT COUNT(*) FROM changes)||'-'||(SELECT coalesce(SUM(revision),0) FROM entries)",[],|r|r.get(0))?)
+        let tx = self.db.unchecked_transaction()?;
+        let counts: String = tx.query_row(
+            "SELECT (SELECT COUNT(*) FROM changes)||'-'||
+             (SELECT coalesce(SUM(revision),0) FROM entries)",
+            [],
+            |r| r.get(0),
+        )?;
+        let generation = super::removal::generation(&tx)?;
+        Ok(if generation == 0 {
+            counts
+        } else {
+            format!("{counts}-{generation}")
+        })
     }
     pub fn archive(&self, folder: &Path) -> Result<PathBuf> {
         if folder

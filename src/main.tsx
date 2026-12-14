@@ -10,6 +10,7 @@ import {
     TextInput,
 } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
+import { invoke } from "@tauri-apps/api/core";
 import {
     BookOpen,
     Boxes,
@@ -50,6 +51,8 @@ import {
     statusOptions,
 } from "./ledger";
 import { Appearance, EmptyPanel, PreferencesPage } from "./Preferences";
+import { removeDemo, type Review, reviewRemoval } from "./removal";
+import { type AskRemoval, RemovalDialog, RemoveButton } from "./RemovalDialog";
 import { defaults, displayValue, fieldRule, inheritedRules } from "./specs";
 import {
     desktop,
@@ -164,11 +167,55 @@ function App({
     const [fav, star] = useState(false);
     const [generation, restart] = useState(0);
     const [pendingPage, requestPage] = useState<number | null>(null);
+    const [review, setReview] = useState<Review | null>(null);
+    const askRemoval = React.useCallback<AskRemoval>(
+        (record) => setReview(reviewRemoval(record, entries, parts)),
+        [entries, parts],
+    );
+    const cancelRemoval = React.useCallback(() => {
+        if (!busy) {
+            setReview(null);
+        }
+    }, [busy]);
+    const confirmRemoval = React.useCallback(async () => {
+        if (!review || busy || review.blocked) {
+            return;
+        }
+        setBusy(true);
+        try {
+            const { kind, id: recordId, revision, stock } = review;
+            const request = {
+                kind,
+                id: recordId,
+                revision,
+                balances: Object.fromEntries(stock.map((row) => [row.id, row.before])),
+            };
+            const updated = connected
+                ? await invoke<Library>("remove_record", { uuid: connected, request })
+                : removeDemo(review, entries, parts);
+            setEntries(updated.entries);
+            setParts(updated.parts);
+            if (kind === "component") {
+                select(updated.parts[0]?.id ?? 0);
+            }
+        } catch (e) {
+            fail(String(e));
+            if (connected) {
+                const latest = await openLibrary().catch(() => null);
+                if (latest?.uuid === connected && latest.path === path) {
+                    refreshCatalog(latest);
+                }
+            }
+        } finally {
+            setReview(null);
+            setBusy(false);
+        }
+    }, [review, busy, connected, entries, parts, path, refreshCatalog]);
     const [draft, edit] = useState<Part | null>(null);
     useEffect(() => {
         let active = true;
         const refresh = () => {
-            if (!connected || busy || draft || editing) {
+            if (!connected || busy || draft || editing || review) {
                 return;
             }
             void openLibrary()
@@ -190,7 +237,7 @@ function App({
             active = false;
             window.removeEventListener("focus", refresh);
         };
-    }, [connected, path, busy, draft, editing]);
+    }, [connected, path, busy, draft, editing, review]);
     const input = React.useRef<HTMLInputElement>(null);
     useHotkeys([["mod+k", () => input.current?.focus()]], []);
     const list = React.useMemo(
@@ -314,7 +361,7 @@ function App({
                 const saved = connected
                     ? await writePart(connected, p)
                     : p.id < 0
-                      ? { ...p, id: parts.length }
+                      ? { ...p, id: parts.reduce((n, row) => Math.max(n, row.id + 1), 9) }
                       : p;
                 setParts((old) =>
                     p.id < 0
@@ -334,7 +381,7 @@ function App({
                 setBusy(false);
             }
         },
-        [connected, parts.length, q, filters, fav, reset, paths],
+        [connected, parts, q, filters, fav, reset, paths],
     );
     const saveEntry = React.useCallback(
         async (entry: Entry) => {
@@ -360,7 +407,7 @@ function App({
                     : {
                           ...entry,
                           name: entry.name.trim(),
-                          id: prior?.id ?? entries.length + 1,
+                          id: prior?.id ?? entries.reduce((n, row) => Math.max(n, row.id + 1), 1),
                           revision: entry.revision + 1,
                       };
                 setEntries((old) =>
@@ -495,6 +542,15 @@ function App({
             >
                 <p role="alert">{error}</p>
             </Modal>
+            {review && (
+                <RemovalDialog
+                    t={t}
+                    review={review}
+                    cancel={cancelRemoval}
+                    confirm={confirmRemoval}
+                    busy={busy}
+                />
+            )}
             {busy && <output className="pending">DIYCat…</output>}
             <div
                 inert={busy || welcome}
@@ -606,6 +662,7 @@ function App({
                     />
                 ) : page !== 1 ? (
                     <Workspace
+                        askRemoval={askRemoval}
                         key={page + "-" + generation}
                         demoMode={!connected}
                         t={t}
@@ -776,6 +833,7 @@ function App({
                                     <Group justify="space-between">
                                         <b>{t("Quick view", "Просмотр", "Перегляд")}</b>
                                         <Group gap="xs">
+                                            <RemoveButton t={t} record={item} ask={askRemoval} />
                                             <Tool
                                                 icon={Copy}
                                                 label={t(

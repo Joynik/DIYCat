@@ -158,6 +158,25 @@ async fn choose_library(
 }
 
 #[tauri::command]
+async fn remove_record(
+    app: tauri::AppHandle,
+    uuid: String,
+    request: diycat_core::Removal,
+) -> std::result::Result<Value, String> {
+    background("remove_record", move || {
+        let file = config(&app)?;
+        let _guard = backup::lock(&file)?;
+        let (root, mut library) = current(&file)?.ok_or("Library unavailable")?;
+        if library.uuid()? != uuid {
+            return Err("Library changed".into());
+        }
+        library.remove_record(request)?;
+        snapshot(&root, &library)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn save_entry(
     app: tauri::AppHandle,
     uuid: String,
@@ -230,6 +249,7 @@ fn main() {
             save_csv,
             choose_library,
             save_entry,
+            remove_record,
             save_component
         ])
         .build(tauri::generate_context!())

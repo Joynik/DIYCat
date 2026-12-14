@@ -4,6 +4,8 @@
 
 ### Added
 
+- Delete notes, unlinked components and purchase orders after reviewing their impact.
+- See blocking links and stock changes before confirming deletion.
 - Find items across purchase orders by component, seller, order or tracking number.
 - Filter by category, status, store or carrier and sort by price, quantity or delivery details.
 - Copy a purchase line to record separate prices, sellers and tracking for the same component.

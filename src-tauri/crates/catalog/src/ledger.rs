@@ -200,9 +200,7 @@ impl Library {
             .ok_or("Invalid kind")?
             .to_owned();
         if entry.id == -1 && entry.revision == 0 {
-            entry.id = tx.query_row("SELECT coalesce(max(id),0)+1 FROM entries", [], |r| {
-                r.get(0)
-            })?;
+            entry.id = crate::removal::next_entry(tx)?;
         } else if !tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM entries WHERE id=? AND revision=? AND kind=?)",
             params![entry.id, entry.revision, kind],

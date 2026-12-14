@@ -705,3 +705,16 @@ dd {
         text-align: left;
     }
 }
+
+.recordActions {
+    display: flex;
+    align-items: center;
+    gap: var(--mantine-spacing-xs);
+}
+.recordActions .record {
+    flex: 1;
+    min-width: 0;
+}
+.recordActions .record > div {
+    min-width: 0;
+}

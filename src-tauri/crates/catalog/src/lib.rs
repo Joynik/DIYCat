@@ -5,6 +5,8 @@ mod ledger;
 pub mod specs;
 pub use ledger::{Entry, Kind, Line};
 mod photos;
+mod removal;
+pub use removal::{Removal, Target};
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -215,9 +217,7 @@ impl Library {
 
         specs::apply(tx, &mut part)?;
         if part.id == -1 && part.revision == 0 {
-            part.id = tx.query_row("SELECT coalesce(max(id),0)+1 FROM components", [], |r| {
-                r.get(0)
-            })?;
+            part.id = crate::removal::next_component(tx)?;
         } else if part.revision < 1
             || !tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM components WHERE id=? AND revision=?)",

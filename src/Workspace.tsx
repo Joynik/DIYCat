@@ -36,6 +36,7 @@ import {
 import { EmptyPanel } from "./Preferences";
 import { PurchaseItems } from "./PurchaseItems";
 import { References } from "./References";
+import { type AskRemoval, RemoveButton } from "./RemovalDialog";
 import { Definitions } from "./Specifications";
 import { fieldRule, issue, type Rule } from "./specs";
 import { desktop } from "./storage";
@@ -44,6 +45,7 @@ import { Photo, Picture, status, Tool, type Translate, translate } from "./ui";
 const addIcon = <Plus size={16} />;
 const currencies = ["UAH", "USD", "EUR", "CNY"];
 type Props = {
+    askRemoval: AskRemoval;
     demoMode: boolean;
     t: Translate;
     parts: Part[];
@@ -539,6 +541,7 @@ function EntryForm({
 }
 
 export function Workspace({
+    askRemoval,
     demoMode,
     t,
     parts,
@@ -683,54 +686,63 @@ export function Workspace({
                             ))}
                         {!items &&
                             rows.map((e) => (
-                                <button key={e.id} value={e.id} className="record" onClick={open}>
-                                    <div>
-                                        {e.kind === "project" && e.photos.length > 0 && (
-                                            <Picture
-                                                src={e.photos[0]}
-                                                width={64}
-                                                height={64}
-                                                alt={e.name}
-                                            />
-                                        )}
-                                        <b>
-                                            {kind === "category"
-                                                ? categoryLabel(paths.get(e.name))
-                                                : e.name}
-                                        </b>
-                                        <small>
-                                            {[
-                                                e.group,
-                                                e.number,
-                                                e.kind === "category" ? "" : e.date,
-                                                status(e.status, t),
-                                                entries.find((project) => project.id === e.project)
-                                                    ?.name,
-                                            ]
-                                                .filter(Boolean)
-                                                .join(" · ")}
-                                        </small>
-                                        {e.lines.map((line) => (
-                                            <div key={line.lineId || line.component}>
-                                                {parts.find((p) => p.id === line.component)?.name} ×{" "}
-                                                {line.quantity}
-                                            </div>
-                                        ))}
-                                        {e.fields.join(" · ")}
-                                        <p>{e.notes}</p>
-                                    </div>
-                                    <strong>
-                                        {kind === "purchase"
-                                            ? total(e).toFixed(2) + " ₴"
-                                            : kind === "category"
-                                              ? parts.filter((p) =>
-                                                    paths
-                                                        .get(p.category)
-                                                        ?.some((row) => row.id === e.id),
-                                                ).length
-                                              : "›"}
-                                    </strong>
-                                </button>
+                                <div className="recordActions" key={e.id}>
+                                    <button value={e.id} className="record" onClick={open}>
+                                        <div>
+                                            {e.kind === "project" && e.photos.length > 0 && (
+                                                <Picture
+                                                    src={e.photos[0]}
+                                                    width={64}
+                                                    height={64}
+                                                    alt={e.name}
+                                                />
+                                            )}
+                                            <b>
+                                                {kind === "category"
+                                                    ? categoryLabel(paths.get(e.name))
+                                                    : e.name}
+                                            </b>
+                                            <small>
+                                                {[
+                                                    e.group,
+                                                    e.number,
+                                                    e.kind === "category" ? "" : e.date,
+                                                    status(e.status, t),
+                                                    entries.find(
+                                                        (project) => project.id === e.project,
+                                                    )?.name,
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(" · ")}
+                                            </small>
+                                            {e.lines.map((line) => (
+                                                <div key={line.lineId || line.component}>
+                                                    {
+                                                        parts.find((p) => p.id === line.component)
+                                                            ?.name
+                                                    }{" "}
+                                                    × {line.quantity}
+                                                </div>
+                                            ))}
+                                            {e.fields.join(" · ")}
+                                            <p>{e.notes}</p>
+                                        </div>
+                                        <strong>
+                                            {kind === "purchase"
+                                                ? total(e).toFixed(2) + " ₴"
+                                                : kind === "category"
+                                                  ? parts.filter((p) =>
+                                                        paths
+                                                            .get(p.category)
+                                                            ?.some((row) => row.id === e.id),
+                                                    ).length
+                                                  : "›"}
+                                        </strong>
+                                    </button>
+                                    {(e.kind === "purchase" || e.kind === "note") && (
+                                        <RemoveButton record={e} ask={askRemoval} t={t} />
+                                    )}
+                                </div>
                             ))}
                     </Stack>
                 )}
