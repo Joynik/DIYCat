@@ -107,3 +107,32 @@ export function matches(
             .includes(q.trim().toLowerCase())
     );
 }
+
+export function sortCards(cards: Part[], field: string, descending: boolean) {
+    const sorted = cards.slice();
+    const collator = new Intl.Collator(undefined, { numeric: true });
+    const key = (p: Part) => {
+        switch (field) {
+            case "name":
+                return p.name;
+            case "status":
+                return p.status;
+            case "active":
+                return Number(p.active);
+            case "stock":
+                return p.stock;
+            default:
+                return p.id;
+        }
+    };
+    sorted.sort((a, b) => {
+        const x = key(a),
+            y = key(b);
+        const order =
+            typeof x === "number" && typeof y === "number"
+                ? x - y
+                : collator.compare(String(x), String(y));
+        return (descending ? -order : order) || b.id - a.id;
+    });
+    return sorted;
+}

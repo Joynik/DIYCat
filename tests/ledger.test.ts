@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { blank, matches } from "../src/catalog";
+import { blank, matches, sortCards } from "../src/catalog";
 import {
     applyMovement,
     categoryLabel,
@@ -11,6 +11,7 @@ import {
     journalRows,
     localFields,
     moveNote,
+    overview,
     planCategoryMove,
     total,
 } from "../src/ledger";
@@ -188,4 +189,35 @@ test("category moves use all siblings and never target descendants", () => {
     expect(planCategoryMove(rows, 3, 4, "after")?.parent).toBe(2);
     expect(planCategoryMove(rows, 1, 2, "inside")?.siblings).toEqual([4, 1]);
     expect(planCategoryMove(rows, 4, null, "inside")?.siblings).toEqual([2, 1, 4]);
+});
+
+test("overview shows the five latest pending orders and project counts", () => {
+    const rows = Array.from({ length: 8 }, (_, id) => ({
+        ...emptyEntry("purchase"),
+        id,
+        status: id === 7 ? "received" : "waiting",
+    }));
+    const result = overview([
+        ...rows,
+        emptyEntry("project"),
+        { ...emptyEntry("project"), inactive: true },
+    ]);
+    expect(result.active).toBe(1);
+    expect(result.pending).toBe(7);
+    expect(result.recent.map((e) => e.id)).toEqual([6, 5, 4, 3, 2]);
+    expect(result.stages.get("idea")).toBe(2);
+});
+test("component ordering and selectable page sizes", () => {
+    const cards = [
+        { ...blank, name: "C10", stock: 10 },
+        { ...blank, name: "C2", stock: 2 },
+    ];
+    expect(sortCards(cards, "name", false)[0].name).toBe("C2");
+    expect(sortCards(cards, "stock", true)[0].stock).toBe(10);
+    const rows = Array.from({ length: 101 }, (_, id) => ({ ...emptyEntry("purchase"), id }));
+    for (const size of [20, 25, 50, 100]) {
+        expect(
+            journalRows(rows, new Map(), { ...journalDefaults("purchase"), size }).visible.length,
+        ).toBe(size);
+    }
 });

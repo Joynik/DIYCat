@@ -31,6 +31,7 @@ import {
     emptyLine,
     type Entry,
     type Line,
+    overview,
     projectSnapshot,
     purchaseStatuses,
     reference,
@@ -665,6 +666,7 @@ export function Workspace({
         }
         return selected;
     }, [entries, kind, paths, demoMode, t]);
+    const dashboard = React.useMemo(() => (page === 0 ? overview(entries) : null), [entries, page]);
     const journal = useJournal(
         entries,
         rows,
@@ -714,12 +716,59 @@ export function Workspace({
                         {kind === "purchase" && !!rows.length && (
                             <SegmentedControl data={purchaseTabs} value={view} onChange={setView} />
                         )}
-                        {page === 0 && (
+                        {dashboard && (
                             <>
                                 <div className="summary">
                                     {t("Units in stock", "Всего на складе", "Всього на складі")} ·{" "}
                                     {parts.reduce((n, p) => n + p.stock, 0)}
                                 </div>
+                                <Group>
+                                    <b>
+                                        {t(
+                                            "Active projects",
+                                            "Активные проекты",
+                                            "Активні проєкти",
+                                        )}{" "}
+                                        · {dashboard.active}
+                                    </b>
+                                    {Array.from(dashboard.stages, ([key, n]) => (
+                                        <small key={key}>
+                                            {status(key, t)} · {n}
+                                        </small>
+                                    ))}
+                                </Group>
+                                {dashboard.pending > 0 && (
+                                    <>
+                                        <b>
+                                            {t(
+                                                "Awaiting receipt",
+                                                "Ожидают получения",
+                                                "Очікують отримання",
+                                            )}{" "}
+                                            · {dashboard.pending}
+                                        </b>
+                                        {dashboard.recent.map((order) => (
+                                            <button
+                                                key={order.id}
+                                                className="record"
+                                                value={order.id}
+                                                onClick={open}
+                                            >
+                                                <div>
+                                                    <b>{order.name}</b>
+                                                    <small>
+                                                        {order.date} · {order.group} ·{" "}
+                                                        {status(order.status, t)}
+                                                    </small>
+                                                </div>
+                                                <strong>
+                                                    {order.lines.length} · {total(order).toFixed(2)}{" "}
+                                                    ₴
+                                                </strong>
+                                            </button>
+                                        ))}
+                                    </>
+                                )}
                                 {labels.slice(1).map((label, i) => (
                                     <button
                                         className="record"

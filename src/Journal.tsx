@@ -1,4 +1,4 @@
-import { Button, Group, Pagination, Select, Stack, TextInput } from "@mantine/core";
+import { Button, Group, Select, Stack, TextInput } from "@mantine/core";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import * as React from "react";
 
@@ -10,6 +10,7 @@ import {
     reference,
     statusOptions,
 } from "./ledger";
+import { Pager } from "./Pager";
 import { status, Tool, type Translate } from "./ui";
 
 const unique = (values: string[]) => {
@@ -48,6 +49,7 @@ export function useJournal(
             project: field("project"),
             sort: field("sort"),
             flip: () => set((old) => ({ ...old, desc: !old.desc, page: 1 })),
+            resize: (size: number) => set((old) => ({ ...old, page: 1, size })),
             page: (page: number) => set((old) => ({ ...old, page })),
         };
     }, []);
@@ -221,9 +223,15 @@ export function useJournal(
     return {
         controls,
         visible: result.visible,
-        pager:
-            result.pages > 1 ? (
-                <Pagination total={result.pages} value={result.page} onChange={change.page} />
-            ) : null,
+        pager: (
+            <Pager
+                page={result.page}
+                count={result.total}
+                size={q.size}
+                go={change.page}
+                resize={change.resize}
+                t={t}
+            />
+        ),
     };
 }

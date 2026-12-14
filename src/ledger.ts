@@ -201,6 +201,7 @@ export function journalDefaults(kind: Kind) {
                     : "date",
         desc: kind !== "project",
         page: 1,
+        size: 25,
     };
 }
 export function journalRows(
@@ -263,7 +264,7 @@ export function journalRows(
             counts.set(e.status, (counts.get(e.status) ?? 0) + 1);
         }
     }
-    const pages = Math.max(1, Math.ceil(filtered.length / 25));
+    const pages = Math.max(1, Math.ceil(filtered.length / q.size));
     const page = Math.min(pages, q.page);
     return {
         counts,
@@ -271,7 +272,7 @@ export function journalRows(
         total: filtered.length,
         page,
         pages,
-        visible: filtered.slice((page - 1) * 25, page * 25),
+        visible: filtered.slice((page - 1) * q.size, page * q.size),
     };
 }
 
@@ -320,4 +321,20 @@ export type CategoryMove = NonNullable<ReturnType<typeof planCategoryMove>>;
 
 export function projectSnapshot(project: Entry) {
     return project.lines.map(({ component, quantity }) => ({ ...emptyLine, component, quantity }));
+}
+
+export function overview(entries: Entry[]) {
+    const projects = entries.filter((e) => e.kind === "project");
+    const stages = new Map(statusOptions(entries, "projects").map((key) => [key, 0]));
+    for (const row of projects) {
+        stages.set(row.status, (stages.get(row.status) ?? 0) + 1);
+    }
+    const pending = entries.filter((e) => e.kind === "purchase" && e.status !== "received");
+    pending.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    return {
+        active: projects.filter((e) => !e.inactive).length,
+        stages,
+        pending: pending.length,
+        recent: pending.slice(0, 5),
+    };
 }

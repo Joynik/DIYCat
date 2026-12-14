@@ -1,14 +1,15 @@
-import { Button, Group, Pagination, Select, Stack, TextInput } from "@mantine/core";
+import { Button, Group, Select, Stack, TextInput } from "@mantine/core";
 import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import * as React from "react";
 
 import type { Part } from "./catalog";
 import { categoryLabel, categoryPaths, type Entry, lineKopecks } from "./ledger";
+import { Pager } from "./Pager";
 import { filterItems, filters, purchaseItems } from "./purchases";
 import { Photo, status, Tool, type Translate } from "./ui";
 const searchIcon = <Search size={16} />;
 const keys = ["category", "store", "carrier", "stage"] as const;
-const size = 25;
+
 const unique = (items: string[]) => {
     const values = Array.from(new Set(items.filter(Boolean)));
     values.sort();
@@ -26,7 +27,12 @@ export function PurchaseItems({
     open: React.MouseEventHandler<HTMLButtonElement>;
 }) {
     const [q, set] = React.useState(filters);
+    const [size, setSize] = React.useState(25);
     const [page, go] = React.useState(1);
+    const resize = React.useCallback((value: number) => {
+        setSize(value);
+        go(1);
+    }, []);
     const items = React.useMemo(() => purchaseItems(entries, parts), [entries, parts]);
     const rows = React.useMemo(() => filterItems(items, entries, q), [items, entries, q]);
     const current = Math.min(page, Math.max(1, Math.ceil(rows.length / size)));
@@ -173,9 +179,7 @@ export function PurchaseItems({
                         </span>
                     </button>
                 ))}
-            {rows.length > size && (
-                <Pagination total={Math.ceil(rows.length / size)} value={current} onChange={go} />
-            )}
+            <Pager page={current} count={rows.length} size={size} go={go} resize={resize} t={t} />
         </Stack>
     );
 }

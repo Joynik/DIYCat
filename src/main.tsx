@@ -12,6 +12,8 @@ import {
 import { useHotkeys } from "@mantine/hooks";
 import { invoke } from "@tauri-apps/api/core";
 import {
+    ArrowDown,
+    ArrowUp,
     BookOpen,
     Boxes,
     ChevronLeft,
@@ -39,7 +41,16 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { Backup, useSchedule } from "./Backup";
-import { blank, categories, demo, duplicatePart, fields, matches, type Part } from "./catalog";
+import {
+    blank,
+    categories,
+    demo,
+    duplicatePart,
+    fields,
+    matches,
+    type Part,
+    sortCards,
+} from "./catalog";
 import { Editor } from "./Editor";
 import { Exchange } from "./Exchange";
 import {
@@ -52,6 +63,7 @@ import {
     reference,
     statusOptions,
 } from "./ledger";
+import { Pager } from "./Pager";
 import { Appearance, EmptyPanel, PreferencesPage } from "./Preferences";
 import { removeDemo, type Review, reviewRemoval } from "./removal";
 import { type AskRemoval, RemovalDialog, RemoveButton } from "./RemovalDialog";
@@ -242,11 +254,55 @@ function App({
     }, [connected, path, busy, draft, editing, review]);
     const input = React.useRef<HTMLInputElement>(null);
     useHotkeys([["mod+k", () => input.current?.focus()]], []);
-    const list = React.useMemo(
-        () => parts.filter((p) => matches(p, q, filters, fav, paths.get(p.category))),
-        [parts, q, filters, fav, paths],
+    const [sort, setSort] = useState("id");
+    const [desc, setDesc] = useState(true);
+    const [size, setSize] = useState(25);
+    const sortOptions = React.useMemo(
+        () => [
+            { value: "id", label: "ID" },
+            { value: "name", label: t("Name", "Название", "Назва") },
+            { value: "stock", label: t("Stock", "Остаток", "Залишок") },
+            { value: "status", label: t("Status", "Статус", "Статус") },
+            { value: "active", label: t("Activity", "Активность", "Активність") },
+        ],
+        [t],
     );
-    const item = React.useMemo(() => list.find((p) => p.id === id) ?? list[0], [list, id]);
+    const orderBy = React.useCallback((field: string | null) => {
+        if (field) {
+            setSort(field);
+            select(0);
+        }
+    }, []);
+    const reverse = React.useCallback(() => {
+        setDesc((old) => !old);
+        select(0);
+    }, []);
+    const list = React.useMemo(
+        () =>
+            sortCards(
+                parts.filter((p) => matches(p, q, filters, fav, paths.get(p.category))),
+                sort,
+                desc,
+            ),
+        [parts, q, filters, fav, paths, sort, desc],
+    );
+    const counts = React.useMemo(() => {
+        const result = new Map<string, number>();
+        for (const p of list) {
+            result.set(p.status, (result.get(p.status) ?? 0) + 1);
+        }
+        return Array.from(result);
+    }, [list]);
+    const selectedIndex = Math.max(
+        0,
+        list.findIndex((p) => p.id === id),
+    );
+    const item = list[selectedIndex];
+    const current = Math.floor(selectedIndex / size) + 1;
+    const goToPage = React.useCallback(
+        (value: number) => select(list[(value - 1) * size]?.id ?? 0),
+        [list, size],
+    );
     const specs = React.useMemo(() => {
         if (!item) {
             return {};
@@ -273,6 +329,8 @@ function App({
         ShoppingCart,
         Receipt,
         Notebook,
+        ArrowDown,
+        ArrowUp,
         BookOpen,
         FileSpreadsheet,
     ];
@@ -771,10 +829,10 @@ function App({
                                     <>
                                         <div className="summary">
                                             {[
-                                                parts.filter((p) => p.active).length,
-                                                parts.filter((p) => p.stock > 0 && p.stock < 5)
+                                                list.filter((p) => p.active).length,
+                                                list.filter((p) => p.stock > 0 && p.stock < 5)
                                                     .length,
-                                                parts.filter((p) => !p.stock).length,
+                                                list.filter((p) => !p.stock).length,
                                             ].map((n, i) => (
                                                 <span key={summaryLabels[i]}>
                                                     {n} {tr(summaryLabels[i]).toLowerCase()}
@@ -820,6 +878,7 @@ function App({
                                         <div className="filters">
                                             {choices.map((opts, i) => (
                                                 <Select
+                                                    searchable
                                                     key={filterLabels[i]}
                                                     aria-label={filterLabels[i]}
                                                     placeholder={filterLabels[i]}
@@ -830,6 +889,41 @@ function App({
                                                 />
                                             ))}
                                         </div>
+                                        <Group gap="xs" mb="sm">
+                                            <Select
+                                                aria-label={t(
+                                                    "Sort by",
+                                                    "Сортировать по",
+                                                    "Сортувати за",
+                                                )}
+                                                data={sortOptions}
+                                                value={sort}
+                                                onChange={orderBy}
+                                                allowDeselect={false}
+                                                w={145}
+                                            />
+                                            <Tool
+                                                icon={desc ? ArrowDown : ArrowUp}
+                                                label={t(
+                                                    "Reverse order",
+                                                    "Обратный порядок",
+                                                    "Зворотний порядок",
+                                                )}
+                                                click={reverse}
+                                            />
+                                            {counts.map(([key, n]) => (
+                                                <small key={key}>
+                                                    {tr(key)} · {n}
+                                                </small>
+                                            ))}
+                                            <Button variant="subtle" onClick={reset}>
+                                                {t(
+                                                    "Clear filters",
+                                                    "Сбросить фильтры",
+                                                    "Скинути фільтри",
+                                                )}
+                                            </Button>
+                                        </Group>
                                     </>
                                 )}
                                 {!parts.length ? (
@@ -862,32 +956,42 @@ function App({
                                                 <span>{location}</span>
                                             </div>
                                         )}
-                                        {list.map((p) => (
-                                            <button
-                                                key={p.id}
-                                                data-on={p === item}
-                                                value={p.id}
-                                                onClick={choose}
-                                                onDoubleClick={openPart}
-                                            >
-                                                <div className="identity">
-                                                    <Photo p={p} />
-                                                    <div>
-                                                        <b>
-                                                            {p.name} {p.favorite ? "★" : ""}
-                                                        </b>
-                                                        <small>{p.maker}</small>
+                                        {list
+                                            .slice((current - 1) * size, current * size)
+                                            .map((p) => (
+                                                <button
+                                                    key={p.id}
+                                                    data-on={p === item}
+                                                    value={p.id}
+                                                    onClick={choose}
+                                                    onDoubleClick={openPart}
+                                                >
+                                                    <div className="identity">
+                                                        <Photo p={p} />
+                                                        <div>
+                                                            <b>
+                                                                {p.name} {p.favorite ? "★" : ""}
+                                                            </b>
+                                                            <small>{p.maker}</small>
+                                                        </div>
                                                     </div>
-                                                </div>
-                                                <span>
-                                                    {connected ? p.category : tr(p.category)}
-                                                </span>
-                                                <b>{p.stock}</b>
-                                                <span>{p.location}</span>
-                                            </button>
-                                        ))}
+                                                    <span>
+                                                        {connected ? p.category : tr(p.category)}
+                                                    </span>
+                                                    <b>{p.stock}</b>
+                                                    <span>{p.location}</span>
+                                                </button>
+                                            ))}
                                     </section>
                                 )}
+                                <Pager
+                                    count={list.length}
+                                    size={size}
+                                    page={current}
+                                    go={goToPage}
+                                    resize={setSize}
+                                    t={t}
+                                />
                             </main>
                         </ScrollArea>
                         {!hide && item && (

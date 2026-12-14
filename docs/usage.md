@@ -39,6 +39,15 @@ line. Put the default status first and click **Save**. Existing records keep the
 editor shows the current status even if it is no longer in the list. The component filter includes
 statuses still in use. Only **Received** adds purchased items to stock.
 
+## Overview and list controls (after 0.3.0)
+
+Open the overview to see active project counts, project stages and the five latest pending orders.
+Select an order to open it. Use **Sort by** and the arrow in **Components** to order by ID, name,
+stock, status or activity. Status counts include all matching pages.
+
+Use **Rows per page** below a long list to choose 20, 25, 50 or 100 records. Selecting a component
+keeps its preview on the same page when you change the page size.
+
 ## Find a component
 
 1. Open **Components**, press ⌘K and enter a marking such as `BME280`.
@@ -139,8 +148,8 @@ Open **Purchases** and select **Orders**. Combine **Store** and **Status** to na
 by internal order ID, order number, store, status, date or item count. Open **Expenses** to filter
 by project and sort by project, notes, date or item count.
 
-Use the arrow to reverse the order. **Clear filters** restores the default order and first page.
-Each page lists up to 25 records. Totals and order status counts cover all matching pages. Each line
+Use the arrow to reverse the order. **Clear filters** restores the default order and first page. The
+default page size is 25 records. Totals and order status counts cover all matching pages. Each line
 counts as one item regardless of quantity. The **Items** tab keeps separate filters.
 
 ## Purchase items (after 0.3.0)
