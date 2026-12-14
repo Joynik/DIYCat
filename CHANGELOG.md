@@ -2,8 +2,11 @@
 
 ## Unreleased
 
+## 0.1.0 — 2026-12-14
+
 ### Added
 
+- Start with an empty local library and keep sample fields in demo mode only.
 - Prepare Apple Silicon disk images and a Homebrew cask for tagged releases.
 - Load visible images on demand and roll back new files after failed imports.
 - Bundle a JSON CLI with previews, revision checks, history and component restoration.
