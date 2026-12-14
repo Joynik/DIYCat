@@ -86,7 +86,7 @@ The writer lock lives at `~/.config/diycat/engine/writer.lock`. The `backup` sec
 file tracks created archives. Selecting another destination starts a new list. Google Drive handles
 cloud synchronization.
 
-## Changes after 0.1.0
+## Changes in 0.2.0
 
 ### Category hierarchy
 

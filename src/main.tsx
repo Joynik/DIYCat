@@ -16,6 +16,7 @@ import {
     Boxes,
     ChevronLeft,
     ChevronRight,
+    Copy,
     Folder,
     House,
     LayoutGrid,
@@ -38,7 +39,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { Backup, useSchedule } from "./Backup";
-import { blank, categories, demo, fields, matches, type Part } from "./catalog";
+import { blank, categories, demo, duplicatePart, fields, matches, type Part } from "./catalog";
 import { Editor } from "./Editor";
 import { applyMovement, categoryLabel, categoryPaths, type Entry, localFields } from "./ledger";
 import {
@@ -343,6 +344,7 @@ function App({
     const toggleGrid = React.useCallback(() => pref({ grid: !grid }), [pref, grid]);
     const togglePreview = React.useCallback(() => pref({ hide: !hide }), [pref, hide]);
     const closePreview = React.useCallback(() => pref({ hide: true }), [pref]);
+    const copySelected = React.useCallback(() => edit(duplicatePart(item)), [item]);
     const editSelected = React.useCallback(() => edit(item), [item]);
     const toggleFavorite = React.useCallback(() => {
         if (item) {
@@ -686,11 +688,22 @@ function App({
                                 <aside>
                                     <Group justify="space-between">
                                         <b>{t("Quick view", "Просмотр", "Перегляд")}</b>
-                                        <Tool
-                                            label={t("Close", "Закрыть", "Закрити")}
-                                            icon={X}
-                                            click={closePreview}
-                                        />
+                                        <Group gap="xs">
+                                            <Tool
+                                                icon={Copy}
+                                                label={t(
+                                                    "Duplicate component",
+                                                    "Копировать компонент",
+                                                    "Копіювати компонент",
+                                                )}
+                                                click={copySelected}
+                                            />
+                                            <Tool
+                                                label={t("Close", "Закрыть", "Закрити")}
+                                                icon={X}
+                                                click={closePreview}
+                                            />
+                                        </Group>
                                     </Group>
                                     <div className="paper">
                                         <Photo p={item} thumbnail={false} />
@@ -721,6 +734,8 @@ function App({
                                             {Object.entries({
                                                 [t("Manufacturer", "Производитель", "Виробник")]:
                                                     item.maker,
+                                                [t("Power supply", "Питание", "Живлення")]:
+                                                    item.power,
                                                 ...item.values,
                                                 [t("Interface", "Интерфейс", "Інтерфейс")]:
                                                     item.interfaces.join(", "),

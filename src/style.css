@@ -440,3 +440,13 @@ nav .toggle button {
     display: grid;
     gap: var(--gap);
 }
+.editor button[draggable="true"] {
+    cursor: grab;
+}
+.editor button[draggable="true"]:active {
+    cursor: grabbing;
+}
+.editor button[draggable="true"] img {
+    display: block;
+    object-fit: contain;
+}

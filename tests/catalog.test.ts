@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { bins, demo, matches } from "../src/catalog";
+import { bins, demo, duplicatePart, matches } from "../src/catalog";
 
 test("the demo uses unique IDs and known storage locations", () => {
     expect(new Set(demo.map((p) => p.id)).size).toBe(demo.length);
@@ -26,4 +26,29 @@ test("favorites do not bypass the search term", () => {
     expect(matches(p, "ESP32", [], true)).toBe(true);
     expect(matches(p, "BME280", [], true)).toBe(false);
     expect(matches(demo[0], "", [], true)).toBe(false);
+});
+
+test("duplicating a card keeps specifications but starts a new inventory record", () => {
+    const source = {
+        ...demo[0],
+        revision: 4,
+        favorite: true,
+        photos: ["source.webp"],
+        power: "5 V",
+        compatibilityNotes: "Rev B",
+        storeUrl: "https://example.com",
+    };
+    const draft = duplicatePart(source);
+    expect(draft).toEqual({
+        ...source,
+        id: -1,
+        revision: 0,
+        favorite: false,
+        photos: [],
+        stock: 0,
+    });
+    draft.interfaces.push("New");
+    draft.values.extra = "New";
+    expect(source.interfaces).not.toContain("New");
+    expect(source.values.extra).toBeUndefined();
 });

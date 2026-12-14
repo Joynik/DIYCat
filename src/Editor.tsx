@@ -13,7 +13,7 @@ import {
     TextInput,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Upload, X } from "lucide-react";
 import * as React from "react";
 import { useState } from "react";
 
@@ -23,7 +23,7 @@ import { Photo, Picture, Tool, type Translate, translate } from "./ui";
 const dimensions = ["width", "length", "height"] as const;
 const ports = ["I²C", "USB", "SPI", "UART", "GPIO", "PWM"];
 const statuses = ["Standard", "Archived"];
-function allowDrop(e: React.DragEvent<HTMLDivElement>) {
+function allowDrop(e: React.DragEvent<HTMLElement>) {
     e.preventDefault();
 }
 export function Editor({
@@ -145,9 +145,35 @@ export function Editor({
             reorderListItem("photos", { from: Number(e.currentTarget.value), to: 0 }),
         [reorderListItem],
     );
-    const removePhotos = React.useMemo(
-        () => p.photos.map((_, i) => () => removeListItem("photos", i)),
-        [p.photos, removeListItem],
+    const dragIndex = React.useRef<number | null>(null);
+    const dragStart = React.useCallback((e: React.DragEvent<HTMLButtonElement>) => {
+        dragIndex.current = Number(e.currentTarget.value);
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", e.currentTarget.value);
+    }, []);
+    const dragEnd = React.useCallback(() => {
+        dragIndex.current = null;
+    }, []);
+    const dropPhoto = React.useCallback(
+        (e: React.DragEvent<HTMLButtonElement>) => {
+            e.preventDefault();
+            const from = dragIndex.current;
+            const to = Number(e.currentTarget.value);
+            if (from !== null && from !== to && from < p.photos.length) {
+                reorderListItem("photos", { from, to });
+            }
+            dragIndex.current = null;
+        },
+        [reorderListItem, p.photos.length],
+    );
+    const actions = React.useMemo(
+        () =>
+            p.photos.map((_, i) => ({
+                remove: () => removeListItem("photos", i),
+                earlier: () => reorderListItem("photos", { from: i, to: i - 1 }),
+                later: () => reorderListItem("photos", { from: i, to: i + 1 }),
+            })),
+        [p.photos, removeListItem, reorderListItem],
     );
     return (
         <form
@@ -257,6 +283,11 @@ export function Editor({
                                             "Оберіть категорію",
                                         )}
                                 </h2>
+                                <TextInput
+                                    maxLength={120}
+                                    label={t("Power supply", "Питание", "Живлення")}
+                                    {...props("power")}
+                                />
                                 <MultiSelect
                                     data={ports}
                                     label={t("Interfaces", "Интерфейсы", "Інтерфейси")}
@@ -285,12 +316,27 @@ export function Editor({
                             </Stack>
                         </Tabs.Panel>
                         <Tabs.Panel value="notes">
-                            <Textarea
-                                mt="md"
-                                rows={10}
-                                label={t("Notes", "Заметки", "Нотатки")}
-                                {...props("notes")}
-                            />
+                            <Stack mt="md">
+                                <TextInput
+                                    type="url"
+                                    label={t(
+                                        "Store link",
+                                        "Ссылка на магазин",
+                                        "Посилання на магазин",
+                                    )}
+                                    {...props("storeUrl")}
+                                />
+                                <Textarea
+                                    rows={3}
+                                    label={t("Compatibility", "Совместимость", "Сумісність")}
+                                    {...props("compatibilityNotes")}
+                                />
+                                <Textarea
+                                    rows={5}
+                                    label={t("Notes", "Заметки", "Нотатки")}
+                                    {...props("notes")}
+                                />
+                            </Stack>
                         </Tabs.Panel>
                     </Tabs>
                 </section>
@@ -336,30 +382,78 @@ export function Editor({
                                 )}
                             </p>
                         )}
-                        <Group gap="xs">
+                        <Stack gap="xs">
                             {p.photos.map((src, i) => (
-                                <Group key={src} gap={2}>
+                                <Group key={src} gap="xs" wrap="nowrap">
                                     <button
                                         type="button"
                                         title={t("Make cover", "На обложку", "На обкладинку")}
                                         value={i}
                                         onClick={cover}
+                                        draggable
+                                        onDragStart={dragStart}
+                                        onDragEnd={dragEnd}
+                                        onDragOver={allowDrop}
+                                        onDrop={dropPhoto}
+                                        aria-label={
+                                            t("Make cover", "На обложку", "На обкладинку") +
+                                            " " +
+                                            (i + 1)
+                                        }
                                     >
                                         <Picture
+                                            draggable={false}
                                             width={44}
                                             height={44}
                                             src={src}
                                             alt={String(i + 1)}
                                         />
                                     </button>
+                                    <small className="spacer">
+                                        {i === 0 ? t("Cover", "Обложка", "Обкладинка") : i + 1}
+                                    </small>
+                                    {i > 0 && (
+                                        <Tool
+                                            icon={ArrowUp}
+                                            label={
+                                                t(
+                                                    "Move earlier",
+                                                    "Переместить раньше",
+                                                    "Перемістити раніше",
+                                                ) +
+                                                " " +
+                                                (i + 1)
+                                            }
+                                            click={actions[i].earlier}
+                                        />
+                                    )}
+                                    {i < p.photos.length - 1 && (
+                                        <Tool
+                                            icon={ArrowDown}
+                                            label={
+                                                t(
+                                                    "Move later",
+                                                    "Переместить позже",
+                                                    "Перемістити пізніше",
+                                                ) +
+                                                " " +
+                                                (i + 1)
+                                            }
+                                            click={actions[i].later}
+                                        />
+                                    )}
                                     <Tool
-                                        label={t("Remove photo", "Удалить фото", "Видалити фото")}
+                                        label={
+                                            t("Remove photo", "Удалить фото", "Видалити фото") +
+                                            " " +
+                                            (i + 1)
+                                        }
                                         icon={X}
-                                        click={removePhotos[i]}
+                                        click={actions[i].remove}
                                     />
                                 </Group>
                             ))}
-                        </Group>
+                        </Stack>
                         <Select
                             label={t("Status", "Статус", "Статус")}
                             allowDeselect={false}

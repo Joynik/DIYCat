@@ -47,6 +47,22 @@ Name and category → Specifications → Photos and storage → Save
 To edit a card, select a component and click **Edit component**. DIYCat saves changes across all
 tabs together. Use **Notes** in the sidebar for standalone notes.
 
+Use **Power supply** on the **Specifications** tab for input voltage or power requirements. Use
+**Notes** to record compatibility details and a store link.
+
+### Duplicate a component
+
+In **Quick view**, click **Duplicate component**. DIYCat opens a new draft with the same
+specifications, interfaces, notes and storage location. Review the name, model and article number.
+The copy starts with zero stock, no photos, no favorites and no transaction history. Click
+**Create component** to save it or **Cancel** to discard the draft.
+
+### Arrange the gallery
+
+Drag a thumbnail onto another thumbnail or use the up and down arrows to change the order. Click a
+thumbnail to make it the cover. Save the card to keep the new order. Cancel to leave the original
+gallery unchanged.
+
 ## Understand stock
 
 Creating a card describes the component. Receipts and expenses determine how many units you have.
@@ -116,10 +132,10 @@ the existing library in its new folder.
 
 ## Organize subcategories
 
-**Available in the development build after 0.1.0.** Create a top-level category in **Categories**.
-Add a second category and select the first under **Parent category**. Clear that field to move a
-category back to the top level. Names must be unique across the library. You cannot move a category
-under one of its descendants.
+**Available since 0.2.0.** Create a top-level category in **Categories**. Add a second category and
+select the first under **Parent category**. Clear that field to move a category back to the top
+level. Names must be unique across the library. You cannot move a category under one of its
+descendants.
 
 For example, give **Sensors** a **Supply voltage** field. Add **Temperature sensors** beneath it
 with a **Range** field. A component in the subcategory has both fields. Filtering by **Sensors**

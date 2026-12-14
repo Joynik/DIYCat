@@ -21,6 +21,9 @@ export const blank = {
     description: "",
     notes: "",
     specs: "",
+    power: "",
+    compatibilityNotes: "",
+    storeUrl: "",
     width: "",
     length: "",
     height: "",
@@ -29,6 +32,18 @@ export const blank = {
     interfaces: [] as string[],
 };
 export type Part = typeof blank;
+export function duplicatePart(source: Part): Part {
+    return {
+        ...source,
+        id: -1,
+        revision: 0,
+        stock: 0,
+        photos: [],
+        favorite: false,
+        values: { ...source.values },
+        interfaces: [...source.interfaces],
+    };
+}
 export const fields: Record<string, string[]> = schema;
 export const demo: Part[] = [
     ["ESP32 DevKit V1", "Espressif", 0, 12, "A-03", "USB", "ESP32-WROOM-32", "3.3", "4"],

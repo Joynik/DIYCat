@@ -34,6 +34,12 @@ pub struct Part {
     pub description: String,
     pub notes: String,
     pub specs: String,
+    #[serde(default)]
+    pub power: String,
+    #[serde(default)]
+    pub compatibility_notes: String,
+    #[serde(default)]
+    pub store_url: String,
     pub width: String,
     pub length: String,
     pub height: String,
@@ -295,6 +301,32 @@ mod tests {
             lib.db
                 .query_row("SELECT count(*) FROM changes", [], |r| r.get::<_, i64>(0))?,
             2
+        );
+        Ok(())
+    }
+    #[test]
+    fn legacy_card_defaults_and_new_metadata_roundtrip() -> Result<()> {
+        let mut raw = serde_json::to_value(sensor())?;
+        for name in ["power", "compatibilityNotes", "storeUrl"] {
+            raw.as_object_mut().unwrap().remove(name);
+        }
+        let mut part: Part = serde_json::from_value(raw)?;
+        assert!(
+            part.power.is_empty()
+                && part.compatibility_notes.is_empty()
+                && part.store_url.is_empty()
+        );
+        part.power = "5 V".into();
+        part.compatibility_notes = "Use adapter".into();
+        part.store_url = "https://example.com/item".into();
+        let mut lib = memory()?;
+        let saved = lib.save(part)?;
+        let card = &lib.cards()?[0];
+        assert_eq!(card.power, "5 V");
+        assert_eq!(card.compatibility_notes, "Use adapter");
+        assert_eq!(
+            lib.history(saved.id)?[0].store_url,
+            "https://example.com/item"
         );
         Ok(())
     }
