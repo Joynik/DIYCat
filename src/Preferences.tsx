@@ -30,6 +30,7 @@ import {
     type StatusKind,
     statusOptions,
 } from "./ledger";
+import { LocalOptions, type LocalProps } from "./LocalOptions";
 import { MediaCheck } from "./MediaCheck";
 import { StageEditor, stageName } from "./Stage";
 import { desktop, type Preferences } from "./storage";
@@ -389,6 +390,8 @@ function StatusEditor({ t, parts, entries, save, editing }: Options) {
     );
 }
 export function PreferencesPage({
+    prefs,
+    pref,
     title,
     path,
     connected,
@@ -396,14 +399,15 @@ export function PreferencesPage({
     locked,
     language,
     ...opts
-}: Options & {
-    title: string;
-    path: string;
-    connected: string;
-    actions: React.ReactNode;
-    locked: boolean;
-    language: React.ReactNode;
-}) {
+}: Options &
+    LocalProps & {
+        title: string;
+        path: string;
+        connected: string;
+        actions: React.ReactNode;
+        locked: boolean;
+        language: React.ReactNode;
+    }) {
     const { t } = opts;
     return (
         <ScrollArea className="catalogScroll">
@@ -443,6 +447,7 @@ export function PreferencesPage({
                     </h2>
                     <StatusEditor {...opts} />
                 </section>
+                <LocalOptions t={t} prefs={prefs} pref={pref} />
                 <section>
                     <h2>
                         <Archive />

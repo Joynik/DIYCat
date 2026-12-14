@@ -7,9 +7,13 @@ struct Quote {
     rate: f64,
     exchangedate: String,
 }
-#[derive(Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Rates {
     date: String,
+    #[serde(default)]
+    cached: bool,
+    #[serde(default)]
+    fetched: u64,
     values: BTreeMap<String, i64>,
 }
 fn parse(rows: Vec<Quote>) -> Option<Rates> {
@@ -27,10 +31,17 @@ fn parse(rows: Vec<Quote>) -> Option<Rates> {
             values.insert(row.cc, (row.rate * 10000.).round() as i64);
         }
     }
-    (values.len() == 3).then_some(Rates { date, values })
+    (values.len() == 3).then_some(Rates {
+        date,
+        values,
+        cached: false,
+        fetched: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs(),
+    })
 }
-#[tauri::command]
-pub async fn rates() -> Result<Rates, String> {
+async fn fetch() -> Result<Rates, String> {
     let unavailable = |_: reqwest::Error| "NBU unavailable".to_string();
     let rows = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(8))
@@ -60,4 +71,72 @@ fn fixed_precision() {
     let mut bad = rows();
     bad[1].rate = 0.;
     assert!(parse(bad.into()).is_none());
+}
+
+#[tauri::command]
+pub async fn rates(app: tauri::AppHandle) -> Result<Rates, String> {
+    let file = super::config(&app).map_err(|e| e.to_string())?;
+    let rates = match fetch().await {
+        Ok(rates) => {
+            super::Settings::update(&file, |s| s.rates = Some(rates.clone()))
+                .map_err(|e| e.to_string())?;
+            rates
+        }
+        Err(error) => {
+            let mut saved = super::Settings::read(&file)
+                .map_err(|e| e.to_string())?
+                .rates
+                .ok_or(error)?;
+            saved.cached = true;
+            saved
+        }
+    };
+    Ok(rates)
+}
+
+fn parse_cash(html: &str) -> Option<i64> {
+    let rest = html.split_once("Средний курс в обменниках</td><td")?.1;
+    let value = rest
+        .split_once('>')?
+        .1
+        .split('<')
+        .next()?
+        .trim()
+        .replace(',', ".")
+        .parse::<f64>()
+        .ok()?;
+    (0.0001..=100000.)
+        .contains(&value)
+        .then_some((value * 10000.).round() as i64)
+}
+
+#[tauri::command]
+pub async fn cash_rate(currency: String) -> Result<i64, String> {
+    let url = match currency.as_str() {
+        "USD" => "https://minfin.com.ua/currency/converter/",
+        "EUR" => "https://minfin.com.ua/currency/converter/eur-uah/",
+        _ => return Err("Unsupported currency".into()),
+    };
+    let unavailable = |_: reqwest::Error| "Minfin unavailable".to_string();
+    let response = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(unavailable)?
+        .get(url)
+        .send()
+        .await
+        .map_err(unavailable)?
+        .error_for_status()
+        .map_err(unavailable)?;
+    let page = response.text().await.map_err(unavailable)?;
+    parse_cash(&page).ok_or("Minfin rate unavailable".into())
+}
+
+#[test]
+fn parses_cash_quote_only_from_average_row() {
+    assert_eq!(
+        parse_cash("Средний курс в обменниках</td><td class='test'> 42,1234</td>"),
+        Some(421234)
+    );
+    assert_eq!(parse_cash("Other 42"), None);
 }

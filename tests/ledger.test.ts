@@ -240,3 +240,15 @@ test("custom receipts affect past orders, new orders and pending counts", () => 
     expect(overview([next, row]).pending).toBe(0);
     expect(applyMovement([card], next, { ...next, receipts: [] }, [next, row])[0].stock).toBe(-2);
 });
+
+test("actual UAH unit cost is independent from the current quote", () => {
+    const order = {
+        ...emptyEntry("purchase"),
+        lines: [
+            { ...emptyLine, currency: "USD", amount: 1000, quantity: 2, paid: 41000, rate: 400000 },
+        ],
+    };
+    expect(total(order)).toBe(820);
+    expect(total(order, { USD: 420000 })).toBe(840);
+    expect(total(order, {})).toBe(820);
+});

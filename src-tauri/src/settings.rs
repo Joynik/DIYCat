@@ -18,6 +18,13 @@ pub struct Interface {
     compact: bool,
     grid: bool,
     hide: bool,
+    pub currency: String,
+    pub usd: i64,
+    pub eur: i64,
+    pub first: String,
+    pub last: String,
+    pub email: String,
+    pub avatar: String,
 }
 
 impl Default for Interface {
@@ -29,6 +36,13 @@ impl Default for Interface {
             compact: false,
             grid: false,
             hide: false,
+            currency: "UAH".into(),
+            usd: 0,
+            eur: 0,
+            first: String::new(),
+            last: String::new(),
+            email: String::new(),
+            avatar: String::new(),
         }
     }
 }
@@ -43,6 +57,7 @@ pub struct Location {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
+    pub rates: Option<crate::rates::Rates>,
     pub backup: crate::backup::Backup,
     pub interface: Interface,
     pub library: Option<Location>,
@@ -52,7 +67,15 @@ impl Settings {
     fn validate(&self) -> Result<()> {
         self.backup.validate()?;
         let ui = &self.interface;
-        if !matches!(ui.lang.as_str(), "en" | "ru" | "uk")
+        if ui.first.chars().count() > 150
+            || ui.last.chars().count() > 150
+            || ui.email.len() > 512
+            || (!ui.avatar.is_empty()
+                && (!ui.avatar.starts_with("data:image/png;base64,") || ui.avatar.len() > 512000))
+            || !matches!(ui.currency.as_str(), "UAH" | "USD" | "EUR")
+            || !(0..=1_000_000_000).contains(&ui.usd)
+            || !(0..=1_000_000_000).contains(&ui.eur)
+            || !matches!(ui.lang.as_str(), "en" | "ru" | "uk")
             || !ui
                 .accent
                 .strip_prefix('#')

@@ -21,6 +21,7 @@ pub struct Line {
     pub component: i64,
     pub quantity: i64,
     pub amount: i64,
+    pub paid: Option<i64>,
     pub currency: String,
     pub rate: i64,
     pub seller: String,
@@ -426,13 +427,14 @@ impl Library {
             if line.quantity < 1
                 || line.quantity > 1_000_000_000
                 || line.amount < 0
+                || line.paid.is_some_and(|amount| amount < 0)
                 || line.rate < 0
             {
                 return Err("Invalid quantity or price".into());
             }
             if entry.kind == Purchase
                 && (!matches!(line.currency.as_str(), "UAH" | "USD" | "EUR" | "CNY")
-                    || line.rate == 0)
+                    || (line.rate == 0 && line.paid.is_none()))
             {
                 return Err("Invalid currency or rate".into());
             }

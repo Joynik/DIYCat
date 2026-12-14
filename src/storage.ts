@@ -11,6 +11,13 @@ export const defaults = {
     compact: false,
     grid: false,
     hide: false,
+    currency: "UAH",
+    usd: 0,
+    eur: 0,
+    first: "",
+    last: "",
+    email: "",
+    avatar: "",
 };
 export type Preferences = typeof defaults;
 export type Library = { uuid: string; path: string; entries: Entry[]; parts: Part[] };
@@ -31,7 +38,7 @@ export async function loadPreferences() {
     }
     const stored = await invoke<Preferences | null>("load_preferences");
     if (stored) {
-        return stored;
+        return { ...defaults, ...stored };
     }
     await writePreferences(defaults);
     return defaults;

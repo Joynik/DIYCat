@@ -41,7 +41,7 @@ export function filterItems(items: Item[], entries: Entry[], q: typeof filters) 
             case "store":
                 return order.group;
             case "uah":
-                return line.amount * line.rate;
+                return typeof line.paid !== "number" ? line.amount * line.rate : line.paid * 10000;
             case "foreign":
                 return line.amount;
             case "quantity":

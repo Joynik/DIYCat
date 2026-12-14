@@ -300,6 +300,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             backup::maintenance,
             rates::rates,
+            rates::cash_rate,
             load_preferences,
             save_preferences,
             load_library,

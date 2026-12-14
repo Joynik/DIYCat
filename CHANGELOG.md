@@ -4,6 +4,7 @@
 
 ### Added
 
+- Store a local profile, cache exchange rates and record actual UAH costs alongside foreign prices.
 - Customize status names, colors and receiving stages with a preview of stock changes.
 - Check local photos and review unused images before removing them.
 - Rename categories with linked cards and edit or generate slugs in the desktop editors.

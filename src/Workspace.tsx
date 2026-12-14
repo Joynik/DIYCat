@@ -48,12 +48,13 @@ import { SlugField } from "./SlugField";
 import { Definitions } from "./Specifications";
 import { fieldRule, issue, normalizeValue, type Rule } from "./specs";
 import { Stage, stageName } from "./Stage";
-import { desktop } from "./storage";
+import { desktop, type Preferences } from "./storage";
 import { Photo, Picture, Tool, type Translate, translate } from "./ui";
 
 const addIcon = <Plus size={16} />;
 const currencies = ["UAH", "USD", "EUR", "CNY"];
 type Props = {
+    prefs: Preferences;
     moveCategory: (move: CategoryMove) => void;
     reorderNotes: (notes: Entry[]) => void;
     askRemoval: AskRemoval;
@@ -67,7 +68,16 @@ type Props = {
     navigate: (i: number) => void;
     editing: (value: boolean) => void;
 };
-type Rates = { date: string; values: Record<string, number> };
+type Rates = { date: string; cached?: boolean; values: Record<string, number> };
+function orderTotal(order: Entry, prefs: Preferences, rates: Rates | null) {
+    const amount = total(order);
+    const rate = rates?.values[prefs.currency];
+    return (
+        amount.toFixed(2) +
+        " ₴" +
+        (rate ? " · " + ((amount * 10000) / rate).toFixed(2) + " " + prefs.currency : "")
+    );
+}
 function Position({
     entries,
     rates,
@@ -97,6 +107,11 @@ function Position({
         (v: number | string) => change({ amount: Math.round(Number(v) * 100) }),
         [change],
     );
+    const paid = React.useCallback(
+        (value: string | number) =>
+            change({ paid: value === "" ? null : Math.round(Number(value) * 100) }),
+        [change],
+    );
     const rate = React.useCallback(
         (v: number | string) => change({ rate: Math.round(Number(v) * 10000) }),
         [change],
@@ -104,7 +119,11 @@ function Position({
     const currency = React.useCallback(
         (v: string | null) => {
             if (v) {
-                change({ currency: v, rate: v === "UAH" ? 10000 : (rates?.values[v] ?? 0) });
+                change({
+                    currency: v,
+                    paid: null,
+                    rate: v === "UAH" ? 10000 : (rates?.values[v] ?? 0),
+                });
             }
         },
         [change, rates],
@@ -175,6 +194,36 @@ function Position({
                             onChange={rate}
                         />
                     </SimpleGrid>
+                    {row.currency !== "UAH" && (
+                        <Group>
+                            <NumberInput
+                                label={t(
+                                    "Paid per unit · UAH",
+                                    "Уплачено за штуку · грн",
+                                    "Сплачено за штуку · грн",
+                                )}
+                                min={0}
+                                decimalScale={2}
+                                value={typeof row.paid !== "number" ? "" : row.paid / 100}
+                                placeholder={((row.amount * row.rate) / 1000000).toFixed(2)}
+                                onChange={paid}
+                            />
+                            {rates?.values[row.currency] && (
+                                <small>
+                                    {t(
+                                        "Current equivalent",
+                                        "По текущему курсу",
+                                        "За поточним курсом",
+                                    )}{" "}
+                                    ·{" "}
+                                    {((row.amount * rates.values[row.currency]) / 1000000).toFixed(
+                                        2,
+                                    )}{" "}
+                                    ₴
+                                </small>
+                            )}
+                        </Group>
+                    )}
                     <details>
                         <summary>
                             {t(
@@ -229,13 +278,19 @@ function Position({
 }
 
 function EntryForm({
+    prefs,
+    rates,
+    offline,
     initial,
     t,
     parts,
     entries,
     done,
     save,
-}: { initial: Entry; done: () => void } & Pick<Props, "t" | "parts" | "entries" | "save">) {
+}: { initial: Entry; done: () => void; rates: Rates | null; offline: boolean } & Pick<
+    Props,
+    "prefs" | "t" | "parts" | "entries" | "save"
+>) {
     const [busy, setBusy] = React.useState(false);
     const lists = React.useMemo(
         () => ({
@@ -250,15 +305,6 @@ function EntryForm({
         expense = kind === "expense",
         project = kind === "project",
         category = kind === "category";
-    const [rates, setRates] = React.useState<Rates | null>(null);
-    const [offline, markOffline] = React.useState(false);
-    React.useEffect(() => {
-        if (desktop && purchase) {
-            void invoke<Rates>("rates")
-                .then(setRates)
-                .catch(() => markOffline(true));
-        }
-    }, [purchase]);
     const required = t("Required", "Обязательное поле", "Обов’язкове поле");
     const form = useForm({
         initialValues: initial,
@@ -277,7 +323,7 @@ function EntryForm({
             project: (v) => (expense && !v ? required : null),
             lines: (rows) =>
                 ((purchase || expense) && !rows.length) ||
-                rows.some((r) => r.quantity < 1 || r.rate <= 0)
+                rows.some((r) => r.quantity < 1 || (r.rate <= 0 && typeof r.paid !== "number"))
                     ? t(
                           "Check quantities and rates",
                           "Проверьте позиции и курс",
@@ -565,7 +611,7 @@ function EntryForm({
                                 />
                             ) : null;
                         })}
-                        {purchase && <h2>{total(v).toFixed(2)} ₴</h2>}
+                        {purchase && <h2>{orderTotal(v, prefs, rates)}</h2>}
                         {purchase && offline && (
                             <small>
                                 {t(
@@ -575,12 +621,19 @@ function EntryForm({
                                 )}
                             </small>
                         )}
-                        {purchase && rates && (
-                            <small>
-                                {t("At NBU rates", "По курсу НБУ", "За курсом НБУ")} · {rates.date}{" "}
-                                · {total(v, rates.values).toFixed(2)} ₴
-                            </small>
-                        )}
+                        {purchase &&
+                            rates &&
+                            v.lines.every(
+                                (line) => line.currency === "UAH" || rates.values[line.currency],
+                            ) && (
+                                <small>
+                                    {prefs.usd || prefs.eur
+                                        ? t("Configured rates", "Заданные курсы", "Задані курси")
+                                        : t("At NBU rates", "По курсу НБУ", "За курсом НБУ")}{" "}
+                                    {rates.cached && t("(cached)", "(сохранённые)", "(збережені)")}{" "}
+                                    · {rates.date} · {total(v, rates.values).toFixed(2)} ₴
+                                </small>
+                            )}
                     </>
                 )}
                 {project && (
@@ -604,6 +657,7 @@ function EntryForm({
 
 export function Workspace({
     moveCategory,
+    prefs,
     reorderNotes,
     askRemoval,
     demoMode,
@@ -618,6 +672,42 @@ export function Workspace({
 }: Props) {
     const [draft, setDraft] = React.useState<Entry | null>(null);
     const kind = sections[page];
+    const [quote, setQuote] = React.useState<Rates | null>(null);
+    const [offline, markOffline] = React.useState(false);
+    React.useEffect(() => {
+        let live = true;
+        if (desktop && (kind === "purchase" || page === 0)) {
+            void invoke<Rates>("rates")
+                .then((data) => {
+                    if (live) {
+                        setQuote(data);
+                    }
+                    return data;
+                })
+                .catch(() => {
+                    if (live) {
+                        markOffline(true);
+                    }
+                });
+        }
+        return () => {
+            live = false;
+        };
+    }, [kind, page]);
+    const rates = React.useMemo(() => {
+        if (!quote && !prefs.usd && !prefs.eur) {
+            return null;
+        }
+        const values = { ...quote?.values };
+        if (prefs.usd) {
+            values.USD = prefs.usd;
+        }
+        if (prefs.eur) {
+            values.EUR = prefs.eur;
+        }
+        return { date: quote?.date ?? "", cached: quote?.cached, values };
+    }, [quote, prefs.usd, prefs.eur]);
+
     const [view, setView] = React.useState("orders");
     const purchaseTabs = React.useMemo(
         () => [
@@ -708,6 +798,9 @@ export function Workspace({
             <main className="workspace">
                 {draft ? (
                     <EntryForm
+                        prefs={prefs}
+                        rates={rates}
+                        offline={offline}
                         initial={draft}
                         done={done}
                         t={t}
@@ -910,7 +1003,7 @@ export function Workspace({
                                             </div>
                                             <strong>
                                                 {kind === "purchase"
-                                                    ? total(e).toFixed(2) + " ₴"
+                                                    ? orderTotal(e, prefs, rates)
                                                     : kind === "category"
                                                       ? parts.filter((p) =>
                                                             paths

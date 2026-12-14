@@ -116,6 +116,11 @@ Order → Receipt → Stock on hand → Project expense
 To correct a record, click it in the list and save your changes. DIYCat applies the difference. It
 blocks a receipt reversal that would leave negative stock.
 
+## Local profile (after 0.3.0)
+
+Open **Settings → Local profile** to set your name, email and avatar. These fields are optional.
+They stay in the local settings file. A profile does not create an online account.
+
 ## Compare exchange rates
 
 When you open a purchase form, DIYCat requests USD, EUR and CNY rates from the National Bank of
@@ -124,6 +129,12 @@ purchase, enter the rate you actually paid.
 
 Below the original total, DIYCat shows the equivalent at the NBU rates for the displayed date.
 Viewing this comparison preserves the recorded rate.
+
+After 0.3.0, enter **Paid per unit · UAH** for an exact historical price alongside the original
+foreign price. In **Settings → Exchange rates**, select a catalog currency for an additional
+equivalent on purchase totals. Enter a manual USD or EUR rate or request a cash quote with
+**Minfin**. Clear the override to use the NBU again. If the NBU is offline, DIYCat labels the last
+saved quote as cached. Check the date before recording an order.
 
 ## Find categories and change activity (after 0.3.0)
 

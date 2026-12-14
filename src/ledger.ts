@@ -13,6 +13,7 @@ export const emptyLine = {
     component: -1,
     quantity: 1,
     amount: 0,
+    paid: null as number | null,
     currency: "UAH",
     rate: 10000,
     seller: "",
@@ -101,6 +102,9 @@ export function applyMovement(
     });
 }
 export function lineKopecks(row: Line, rates?: Record<string, number>) {
+    if (typeof row.paid === "number" && (!rates?.[row.currency] || row.currency === "UAH")) {
+        return row.quantity * row.paid;
+    }
     return Math.round((row.quantity * row.amount * (rates?.[row.currency] ?? row.rate)) / 10000);
 }
 export function total(entry: Entry, rates?: Record<string, number>) {

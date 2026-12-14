@@ -775,6 +775,8 @@ function App({
                 </Modal>
                 {page === 9 ? (
                     <PreferencesPage
+                        prefs={prefs}
+                        pref={pref}
                         parts={parts}
                         key={generation}
                         title={settingsTitle}
@@ -800,6 +802,7 @@ function App({
                     />
                 ) : page !== 1 ? (
                     <Workspace
+                        prefs={prefs}
                         moveCategory={moveCategory}
                         reorderNotes={reorderNotes}
                         askRemoval={askRemoval}
