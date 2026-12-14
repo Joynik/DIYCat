@@ -1,0 +1,25 @@
+[package]
+name = "diycat"
+version = "0.1.0"
+edition = "2024"
+
+[package.metadata.cargo-machete]
+ignored = []
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+tauri = { version = "2.13.1", features = [] }
+diycat-core = { path = "crates/catalog" }
+rfd = "0.18.0"
+clap = { version = "4.6.10", features = ["derive"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "native-tls"] }
+serde_json = "1.0.157"
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2.3"
+tempfile = "3.27.0"
+
+[workspace]
+members = ["crates/catalog"]
+resolver = "3"

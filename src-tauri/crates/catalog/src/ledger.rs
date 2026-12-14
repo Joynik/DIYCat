@@ -1,0 +1,240 @@
+//! Projects reserve nothing. Only received purchases and posted expenses affect stock.
+use super::{Library, Result};
+use rusqlite::{Connection, TransactionBehavior, params};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Project,
+    Purchase,
+    Expense,
+    Note,
+    Category,
+}
+
+#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Line {
+    pub component: i64,
+    pub quantity: i64,
+    pub amount: i64,
+    pub currency: String,
+    pub rate: i64,
+    pub seller: String,
+    pub url: String,
+    pub delivery: String,
+    pub tracking: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub id: i64,
+    pub revision: i64,
+    pub kind: Kind,
+    pub name: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub number: String,
+    #[serde(default)]
+    pub project: Option<i64>,
+    #[serde(default)]
+    pub lines: Vec<Line>,
+    #[serde(default)]
+    pub fields: Vec<String>,
+}
+
+pub(super) fn install(db: &Connection) -> Result<()> {
+    db.execute_batch("BEGIN IMMEDIATE;
+    CREATE TABLE IF NOT EXISTS entries(
+      id INTEGER PRIMARY KEY, revision INTEGER NOT NULL, kind TEXT NOT NULL,
+      document TEXT NOT NULL CHECK(json_valid(document))) STRICT;
+    CREATE TABLE IF NOT EXISTS positions(
+      entry_id INTEGER NOT NULL REFERENCES entries(id), component_id INTEGER NOT NULL REFERENCES components(id),
+      quantity INTEGER NOT NULL CHECK(quantity>0), movement INTEGER NOT NULL CHECK(movement BETWEEN -1 AND 1),
+      PRIMARY KEY(entry_id,component_id)) STRICT;
+    CREATE INDEX IF NOT EXISTS by_component ON positions(component_id);
+    CREATE VIEW IF NOT EXISTS stock AS SELECT component_id, SUM(quantity*movement) AS balance
+       FROM positions GROUP BY component_id;
+    PRAGMA user_version=2; COMMIT;")?;
+    Ok(())
+}
+
+pub(super) fn balances(db: &Connection) -> Result<BTreeMap<i64, i64>> {
+    let mut query = db.prepare("SELECT component_id,balance FROM stock")?;
+    Ok(query
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+impl Library {
+    pub fn entries(&self) -> Result<Vec<Entry>> {
+        let mut q = self
+            .db
+            .prepare("SELECT document FROM entries ORDER BY id DESC")?;
+        q.query_map([], |r| r.get::<_, String>(0))?
+            .map(|json| Ok(serde_json::from_str(&json?)?))
+            .collect()
+    }
+    pub fn save_entry(&mut self, mut entry: Entry) -> Result<Entry> {
+        use Kind::*;
+        entry.name = entry.name.trim().into();
+        if entry.name.is_empty() {
+            return Err("Name required".into());
+        }
+        let movement = match entry.kind {
+            Purchase if entry.status == "received" => 1,
+            Purchase if entry.status == "ordered" => 0,
+            Purchase => return Err("Invalid purchase status".into()),
+            Expense => -1,
+            _ => 0,
+        };
+        if matches!(entry.kind, Purchase | Expense) && entry.lines.is_empty() {
+            return Err("Add a component".into());
+        }
+        if matches!(entry.kind, Category | Note) && !entry.lines.is_empty() {
+            return Err("Unexpected positions".into());
+        }
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if entry.kind == Expense
+            && !tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM entries WHERE id=? AND kind='project')",
+                [entry.project],
+                |r| r.get::<_, bool>(0),
+            )?
+        {
+            return Err("Choose a project".into());
+        }
+        let kind = serde_json::to_value(entry.kind)?
+            .as_str()
+            .ok_or("Invalid kind")?
+            .to_owned();
+        if entry.id == -1 && entry.revision == 0 {
+            entry.id = tx.query_row("SELECT coalesce(max(id),0)+1 FROM entries", [], |r| {
+                r.get(0)
+            })?;
+        } else if !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM entries WHERE id=? AND revision=? AND kind=?)",
+            params![entry.id, entry.revision, kind],
+            |r| r.get::<_, bool>(0),
+        )? {
+            return Err("Record changed. Reopen the library.".into());
+        }
+        if entry.kind == Category {
+            if tx.query_row("SELECT EXISTS(SELECT 1 FROM entries WHERE kind='category' AND id<>? AND lower(json_extract(document,'$.name'))=lower(?))",params![entry.id,entry.name],|r|r.get::<_,bool>(0))?{
+                return Err("Category already exists".into())
+            }
+            if entry.revision > 0
+                && tx.query_row(
+                    "SELECT json_extract(document,'$.name')<>? FROM entries WHERE id=?",
+                    params![entry.name, entry.id],
+                    |r| r.get::<_, bool>(0),
+                )?
+            {
+                return Err("Category names are permanent".into());
+            }
+        }
+        entry.revision += 1;
+        tx.execute("INSERT INTO entries VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,document=excluded.document",params![entry.id,entry.revision,kind,serde_json::to_string(&entry)?])?;
+        tx.execute("DELETE FROM positions WHERE entry_id=?", [entry.id])?;
+        let mut seen = BTreeSet::new();
+        for line in &entry.lines {
+            if !seen.insert(line.component) {
+                return Err("Duplicate component".into());
+            }
+            if line.quantity < 1
+                || line.quantity > 1_000_000_000
+                || line.amount < 0
+                || line.rate < 0
+            {
+                return Err("Invalid quantity or price".into());
+            }
+            if entry.kind == Purchase
+                && (!matches!(line.currency.as_str(), "UAH" | "USD" | "EUR" | "CNY")
+                    || line.rate == 0)
+            {
+                return Err("Invalid currency or rate".into());
+            }
+            tx.execute(
+                "INSERT INTO positions VALUES(?,?,?,?)",
+                params![entry.id, line.component, line.quantity, movement],
+            )?;
+        }
+        if tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM stock WHERE balance<0)",
+            [],
+            |r| r.get::<_, bool>(0),
+        )? {
+            return Err("Insufficient stock".into());
+        }
+        tx.commit()?;
+        Ok(entry)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Part, initialize};
+    #[test]
+    fn receiving_planning_spending_and_reversals() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        initialize(&db)?;
+        let mut lib = Library {
+            db,
+            root: Default::default(),
+        };
+        let part = lib.save(Part {
+            id: -1,
+            name: "A".into(),
+            category: "C".into(),
+            ..Default::default()
+        })?;
+        let base: Entry = serde_json::from_value(
+            serde_json::json!({"id":-1,"revision":0,"name":"Kit","kind":"project","lines":[{"component":part.id,"quantity":3,"currency":"UAH","rate":10000}]}),
+        )?;
+        let project = lib.save_entry(base.clone())?;
+        let order = lib.save_entry(Entry {
+            kind: Kind::Purchase,
+            status: "ordered".into(),
+            ..base.clone()
+        })?;
+        assert_eq!(lib.parts()?[0].stock, 0);
+        let received = lib.save_entry(Entry {
+            status: "received".into(),
+            ..order.clone()
+        })?;
+        assert!(lib.save_entry(order).is_err());
+        assert_eq!(lib.parts()?[0].stock, 3);
+        let expense = lib.save_entry(Entry {
+            kind: Kind::Expense,
+            project: Some(project.id),
+            ..base
+        })?;
+        assert!(
+            lib.save_entry(Entry {
+                status: "ordered".into(),
+                ..received
+            })
+            .is_err()
+        );
+        assert_eq!(lib.parts()?[0].stock, 0);
+        let mut revised = expense;
+        revised.lines[0].quantity = 2;
+        lib.save_entry(revised)?;
+        assert_eq!(lib.parts()?[0].stock, 1);
+        assert_eq!(lib.save(lib.parts()?.remove(0))?.stock, 1);
+        Ok(())
+    }
+}

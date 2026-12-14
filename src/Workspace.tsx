@@ -1,0 +1,534 @@
+import {
+    Button,
+    Group,
+    NumberInput,
+    ScrollArea,
+    Select,
+    SimpleGrid,
+    Stack,
+    TagsInput,
+    Textarea,
+    TextInput,
+} from "@mantine/core";
+import { useForm } from "@mantine/form";
+import { invoke } from "@tauri-apps/api/core";
+import { Plus, Trash2 } from "lucide-react";
+import * as React from "react";
+
+import { categories, fields, type Part } from "./catalog";
+import { emptyEntry, emptyLine, type Entry, type Line, sections, total } from "./ledger";
+import { desktop } from "./storage";
+import { Photo, Tool, type Translate, translate } from "./ui";
+
+const addIcon = <Plus size={16} />;
+const currencies = ["UAH", "USD", "EUR", "CNY"];
+const states: Record<string, [string, string, string]> = {
+    ordered: ["Ordered", "Заказано", "Замовлено"],
+    received: ["Received", "Получено", "Отримано"],
+    idea: ["Idea", "Идея", "Ідея"],
+    planned: ["Planned", "В планах", "Заплановано"],
+    completed: ["Completed", "Завершён", "Завершено"],
+    archived: ["Archived", "Архив", "Архів"],
+};
+function status(value: string, t: Translate) {
+    const key = Object.keys(states).find((k) => k === value);
+    return key && key in states ? t(...states[key]) : "";
+}
+type Props = {
+    t: Translate;
+    parts: Part[];
+    entries: Entry[];
+    page: number;
+    labels: string[];
+    save: (e: Entry) => Promise<boolean>;
+    navigate: (i: number) => void;
+    editing: (value: boolean) => void;
+};
+type Rates = { date: string; values: Record<string, number> };
+function Position({
+    rates,
+    row,
+    part,
+    kind,
+    t,
+    change,
+    remove,
+}: {
+    rates: Rates | null;
+    row: Line;
+    part: Part;
+    kind: Entry["kind"];
+    t: Translate;
+    change: (change: Partial<Line>) => void;
+    remove: () => void;
+}) {
+    const quantity = React.useCallback(
+        (v: number | string) => change({ quantity: Number(v) }),
+        [change],
+    );
+    const amount = React.useCallback(
+        (v: number | string) => change({ amount: Math.round(Number(v) * 100) }),
+        [change],
+    );
+    const rate = React.useCallback(
+        (v: number | string) => change({ rate: Math.round(Number(v) * 10000) }),
+        [change],
+    );
+    const currency = React.useCallback(
+        (v: string | null) => {
+            if (v) {
+                change({ currency: v, rate: v === "UAH" ? 10000 : (rates?.values[v] ?? 0) });
+            }
+        },
+        [change, rates],
+    );
+    const text = React.useCallback(
+        (e: React.ChangeEvent<HTMLInputElement>) =>
+            change({ [e.currentTarget.name]: e.currentTarget.value }),
+        [change],
+    );
+    return (
+        <section className="position">
+            <Group wrap="nowrap">
+                <Photo p={part} />
+                <div className="spacer">
+                    <b>{part.name}</b>
+                    <small>
+                        {t("Stock", "Остаток", "Залишок")} · {part.stock}{" "}
+                        {kind === "project" &&
+                            row.quantity > part.stock &&
+                            " · " +
+                                t("Missing", "Не хватает", "Бракує") +
+                                " " +
+                                (row.quantity - part.stock)}
+                    </small>
+                </div>
+                <NumberInput
+                    w={125}
+                    aria-label={t("Quantity", "Количество", "Кількість")}
+                    min={1}
+                    allowDecimal={false}
+                    value={row.quantity}
+                    onChange={quantity}
+                />
+                <Tool icon={Trash2} label={t("Remove", "Убрать", "Прибрати")} click={remove} />
+            </Group>
+            {kind === "purchase" && (
+                <>
+                    <SimpleGrid cols={3}>
+                        <NumberInput
+                            label={t("Unit price", "Цена за шт.", "Ціна за шт.")}
+                            min={0}
+                            decimalScale={2}
+                            value={row.amount / 100}
+                            onChange={amount}
+                        />
+                        <Select
+                            label={t("Currency", "Валюта", "Валюта")}
+                            data={currencies}
+                            value={row.currency}
+                            allowDeselect={false}
+                            onChange={currency}
+                        />
+                        <NumberInput
+                            label={t("Rate in UAH", "Курс в грн", "Курс у грн")}
+                            min={0}
+                            decimalScale={4}
+                            disabled={row.currency === "UAH"}
+                            value={row.rate / 10000}
+                            onChange={rate}
+                        />
+                    </SimpleGrid>
+                    <details>
+                        <summary>
+                            {t(
+                                "Seller and delivery",
+                                "Продавец и доставка",
+                                "Продавець і доставка",
+                            )}
+                        </summary>
+                        <SimpleGrid cols={2}>
+                            <TextInput
+                                label={t("Seller", "Продавец", "Продавець")}
+                                name="seller"
+                                value={row.seller}
+                                onChange={text}
+                            />
+                            <TextInput
+                                label={t("Product URL", "Ссылка", "Посилання")}
+                                name="url"
+                                value={row.url}
+                                onChange={text}
+                            />
+                            <TextInput
+                                label={t("Carrier", "Перевозчик", "Перевізник")}
+                                name="delivery"
+                                value={row.delivery}
+                                onChange={text}
+                            />
+                            <TextInput
+                                label={t("Tracking number", "Трек-номер", "Трек-номер")}
+                                name="tracking"
+                                value={row.tracking}
+                                onChange={text}
+                            />
+                        </SimpleGrid>
+                    </details>
+                </>
+            )}
+        </section>
+    );
+}
+
+function EntryForm({
+    initial,
+    t,
+    parts,
+    entries,
+    done,
+    save,
+}: { initial: Entry; done: () => void } & Pick<Props, "t" | "parts" | "entries" | "save">) {
+    const { kind } = initial;
+    const purchase = kind === "purchase",
+        expense = kind === "expense",
+        project = kind === "project",
+        category = kind === "category";
+    const [rates, setRates] = React.useState<Rates | null>(null);
+    const [offline, markOffline] = React.useState(false);
+    React.useEffect(() => {
+        if (desktop && purchase) {
+            void invoke<Rates>("rates")
+                .then(setRates)
+                .catch(() => markOffline(true));
+        }
+    }, [purchase]);
+    const required = t("Required", "Обязательное поле", "Обов’язкове поле");
+    const form = useForm({
+        initialValues: initial,
+        validate: {
+            name: (v) => (v.trim() ? null : required),
+            project: (v) => (expense && !v ? required : null),
+            lines: (rows) =>
+                ((purchase || expense) && !rows.length) ||
+                rows.some((r) => r.quantity < 1 || r.rate <= 0)
+                    ? t(
+                          "Check quantities and rates",
+                          "Проверьте позиции и курс",
+                          "Перевірте позиції та курс",
+                      )
+                    : null,
+        },
+    });
+    const { getInputProps: props, values: v, setFieldValue } = form;
+    const add = React.useCallback(
+        (value: string | null) => {
+            if (value !== null) {
+                setFieldValue("lines", (old) => [
+                    ...old,
+                    { ...emptyLine, component: Number(value) },
+                ]);
+            }
+        },
+        [setFieldValue],
+    );
+    const setProject = React.useCallback(
+        (value: string | null) => setFieldValue("project", value ? Number(value) : null),
+        [setFieldValue],
+    );
+    const controls = React.useMemo(
+        () =>
+            v.lines.map(({ component }) => ({
+                change: (patch: Partial<Line>) =>
+                    setFieldValue("lines", (old) =>
+                        old.map((line) =>
+                            line.component === component ? Object.assign({}, line, patch) : line,
+                        ),
+                    ),
+                remove: () =>
+                    setFieldValue("lines", (old) =>
+                        old.filter((line) => line.component !== component),
+                    ),
+            })),
+        [v.lines, setFieldValue],
+    );
+    const available = React.useMemo(
+        () =>
+            parts
+                .filter((p) => !v.lines.some((line) => line.component === p.id))
+                .map((p) => ({ label: p.name + " · " + p.stock, value: String(p.id) })),
+        [parts, v.lines],
+    );
+    const projects = React.useMemo(
+        () =>
+            entries
+                .filter((e) => e.kind === "project")
+                .map((e) => ({ label: e.name, value: String(e.id) })),
+        [entries],
+    );
+    const choices = React.useMemo(
+        () =>
+            (purchase ? ["ordered", "received"] : ["idea", "planned", "completed", "archived"]).map(
+                (value) => ({ label: status(value, t), value }),
+            ),
+        [purchase, t],
+    );
+    return (
+        <form
+            onSubmit={form.onSubmit(async (data) => {
+                if (await save(data)) {
+                    done();
+                }
+            })}
+        >
+            <Stack>
+                <Group justify="space-between">
+                    <h2>{initial.name || t("New entry", "Новая запись", "Новий запис")}</h2>
+                    <Group>
+                        <Button variant="default" onClick={done}>
+                            {t("Cancel", "Отмена", "Скасувати")}
+                        </Button>
+                        <Button type="submit">{t("Save", "Сохранить", "Зберегти")}</Button>
+                    </Group>
+                </Group>
+                <SimpleGrid cols={2}>
+                    <TextInput
+                        label={t("Name", "Название", "Назва")}
+                        withAsterisk
+                        readOnly={category && initial.id > 0}
+                        {...props("name")}
+                    />
+                    {(project || purchase) && (
+                        <Select
+                            label={t("Status", "Статус", "Статус")}
+                            data={choices}
+                            allowDeselect={false}
+                            {...props("status")}
+                        />
+                    )}
+                    {expense && (
+                        <Select
+                            searchable
+                            label={t("Project", "Проект", "Проєкт")}
+                            data={projects}
+                            value={v.project ? String(v.project) : null}
+                            error={form.errors.project}
+                            onChange={setProject}
+                        />
+                    )}
+                    {(purchase || project) && (
+                        <TextInput
+                            label={
+                                purchase
+                                    ? t("Store", "Магазин", "Магазин")
+                                    : t("Group", "Группа", "Група")
+                            }
+                            {...props("group")}
+                        />
+                    )}
+                    {purchase && (
+                        <TextInput
+                            label={t("Order number", "Номер заказа", "Номер замовлення")}
+                            {...props("number")}
+                        />
+                    )}
+                    {!category && (
+                        <TextInput
+                            type="date"
+                            label={t("Date", "Дата", "Дата")}
+                            {...props("date")}
+                        />
+                    )}
+                </SimpleGrid>
+                {category && (
+                    <TagsInput
+                        label={t(
+                            "Specification names · Enter to add",
+                            "Характеристики · Enter для добавления",
+                            "Характеристики · Enter для додавання",
+                        )}
+                        {...props("fields")}
+                    />
+                )}
+                {(project || expense || purchase) && (
+                    <>
+                        <Select
+                            searchable
+                            label={t("Add component", "Добавить компонент", "Додати компонент")}
+                            placeholder={t("Search…", "Поиск…", "Пошук…")}
+                            data={available}
+                            value={null}
+                            onChange={add}
+                            error={form.errors.lines}
+                        />
+                        {v.lines.map((line, i) => {
+                            const part = parts.find((p) => p.id === line.component);
+                            return part ? (
+                                <Position
+                                    rates={rates}
+                                    key={part.id}
+                                    row={line}
+                                    part={part}
+                                    kind={kind}
+                                    t={t}
+                                    {...controls[i]}
+                                />
+                            ) : null;
+                        })}
+                        {purchase && <h2>{total(v).toFixed(2)} ₴</h2>}
+                        {purchase && offline && (
+                            <small>
+                                {t(
+                                    "NBU unavailable. Enter rates manually.",
+                                    "НБУ недоступен. Введите курс вручную.",
+                                    "НБУ недоступний. Введіть курс вручну.",
+                                )}
+                            </small>
+                        )}
+                        {purchase && rates && (
+                            <small>
+                                {t("At NBU rates", "По курсу НБУ", "За курсом НБУ")} · {rates.date}{" "}
+                                · {total(v, rates.values).toFixed(2)} ₴
+                            </small>
+                        )}
+                    </>
+                )}
+                <Textarea
+                    label={t("Notes", "Заметки", "Нотатки")}
+                    rows={kind === "note" ? 10 : 3}
+                    {...props("notes")}
+                />
+            </Stack>
+        </form>
+    );
+}
+
+export function Workspace({ t, parts, entries, page, labels, save, navigate, editing }: Props) {
+    const [draft, setDraft] = React.useState<Entry | null>(null);
+    const kind = sections[page];
+    const begin = React.useCallback(
+        (entry: Entry) => {
+            setDraft(entry);
+            editing(true);
+        },
+        [editing],
+    );
+    const done = React.useCallback(() => {
+        setDraft(null);
+        editing(false);
+    }, [editing]);
+    const create = React.useCallback(() => begin(emptyEntry(kind)), [begin, kind]);
+    const open = React.useCallback(
+        (event: React.MouseEvent<HTMLButtonElement>) => {
+            const found = entries.find((e) => e.id === Number(event.currentTarget.value));
+            if (found) {
+                begin(found);
+            }
+        },
+        [entries, begin],
+    );
+    const go = React.useCallback(
+        (event: React.MouseEvent<HTMLButtonElement>) => navigate(Number(event.currentTarget.value)),
+        [navigate],
+    );
+    const rows = entries.filter((e) => e.kind === kind);
+    return (
+        <ScrollArea className="catalogScroll">
+            <main className="workspace">
+                {draft ? (
+                    <EntryForm
+                        initial={draft}
+                        done={done}
+                        t={t}
+                        entries={entries}
+                        parts={parts}
+                        save={save}
+                    />
+                ) : (
+                    <Stack gap="lg">
+                        <Group justify="space-between">
+                            <h1>{labels[page]}</h1>
+                            {kind && (
+                                <Button leftSection={addIcon} onClick={create}>
+                                    {t("Add", "Добавить", "Додати")}
+                                </Button>
+                            )}
+                        </Group>
+                        {page === 0 && (
+                            <>
+                                <div className="summary">
+                                    {t("Units in stock", "Всего на складе", "Всього на складі")} ·{" "}
+                                    {parts.reduce((n, p) => n + p.stock, 0)}
+                                </div>
+                                {labels.slice(1).map((label, i) => (
+                                    <button
+                                        className="record"
+                                        key={label}
+                                        value={i + 1}
+                                        onClick={go}
+                                    >
+                                        <b>{label}</b>
+                                        <strong>
+                                            {i === 0
+                                                ? parts.length
+                                                : entries.filter((e) => e.kind === sections[i + 1])
+                                                      .length + (i === 1 ? categories.length : 0)}
+                                        </strong>
+                                    </button>
+                                ))}
+                            </>
+                        )}
+                        {kind === "category" &&
+                            categories.map((c) => (
+                                <section key={c} className="record">
+                                    <div>
+                                        <b>{translate(t, c)}</b>
+                                        <small>
+                                            {fields[c].map((f) => translate(t, f)).join(" · ")}
+                                        </small>
+                                    </div>
+                                    <strong>{parts.filter((p) => p.category === c).length}</strong>
+                                </section>
+                            ))}
+                        {rows.map((e) => (
+                            <button key={e.id} value={e.id} className="record" onClick={open}>
+                                <div>
+                                    <b>{e.name}</b>
+                                    <small>
+                                        {[
+                                            e.group,
+                                            e.number,
+                                            e.kind === "category" ? "" : e.date,
+                                            status(e.status, t),
+                                            entries.find((project) => project.id === e.project)
+                                                ?.name,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(" · ")}
+                                    </small>
+                                    {e.lines.map((line) => (
+                                        <div key={line.component}>
+                                            {parts.find((p) => p.id === line.component)?.name} ×{" "}
+                                            {line.quantity}
+                                        </div>
+                                    ))}
+                                    {e.fields.join(" · ")}
+                                    <p>{e.notes}</p>
+                                </div>
+                                <strong>
+                                    {kind === "purchase"
+                                        ? total(e).toFixed(2) + " ₴"
+                                        : kind === "category"
+                                          ? parts.filter((p) => p.category === e.name).length
+                                          : "›"}
+                                </strong>
+                            </button>
+                        ))}
+                        {kind && kind !== "category" && !rows.length && (
+                            <p>{t("No entries yet", "Записей пока нет", "Записів ще немає")}</p>
+                        )}
+                    </Stack>
+                )}
+            </main>
+        </ScrollArea>
+    );
+}

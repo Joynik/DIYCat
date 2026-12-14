@@ -1,0 +1,442 @@
+@import "@mantine/core/styles.css";
+:root {
+    --gap: 16px;
+    --pad: clamp(16px,2vw,32px);
+    --line: var(--mantine-color-default-border);
+    --wash: color-mix(in srgb,var(--mantine-color-brand-6) 18%,var(--mantine-color-body));
+    --panel: #f6f5f2;
+    --muted: #686868;
+}
+body {
+    font-size: 14px;
+}
+.shell {
+    display: flex;
+    height: 100dvh;
+    overflow: hidden;
+}
+button,
+summary {
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    border: 0;
+    background: transparent;
+}
+button:disabled {
+    opacity: 0.52;
+    cursor: default;
+}
+nav,
+aside,
+main,
+.editor {
+    padding: var(--pad);
+    min-width: 0;
+}
+nav,
+aside {
+    display: flex;
+    flex-direction: column;
+}
+nav {
+    position: relative;
+    flex: none;
+    width: clamp(182px, 16vw, 245px);
+    padding-inline: 12px;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    overflow: visible;
+    z-index: 2;
+}
+.brand,
+nav button,
+.identity {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.brand {
+    font-size: 25px;
+    letter-spacing: -1px;
+    margin: 0 0 30px 6px;
+}
+.brand img {
+    width: 42px;
+}
+nav > button {
+    padding: 12px;
+    border-radius: 9px;
+    margin-bottom: 4px;
+    font-weight: 500;
+}
+nav small {
+    padding: 12px;
+}
+.toggle {
+    position: absolute;
+    top: calc(var(--pad) + 6px);
+    right: -15px;
+}
+.toggle button {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+}
+.compact nav {
+    width: 80px;
+}
+.compact .brand {
+    margin-left: 0;
+}
+.compact nav > button span,
+.compact nav b,
+.compact nav small {
+    display: none;
+}
+.spacer {
+    flex: 1;
+}
+main,
+.editor {
+    flex: 1;
+}
+aside {
+    width: clamp(310px, 29vw, 460px);
+    border-left: 1px solid var(--line);
+}
+aside > * {
+    flex-shrink: 0;
+}
+h1,
+h2,
+p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+h1 {
+    font-size: clamp(23px, 2.3vw, 34px);
+    letter-spacing: -0.04em;
+}
+h2 {
+    letter-spacing: -0.03em;
+    font-size: 24px;
+}
+small,
+dt,
+.columns {
+    color: var(--muted);
+}
+small {
+    display: block;
+    font-size: 13px;
+}
+h1 small {
+    display: inline;
+    font-size: 0.68em;
+}
+.summary {
+    display: flex;
+    gap: var(--gap);
+    margin: 8px 0 22px;
+    font-size: 13px;
+}
+.summary span:before {
+    content: "";
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    background: #19ad5d;
+    border-radius: 50%;
+    margin-right: 6px;
+}
+.summary span:nth-child(2):before {
+    background: #f3a326;
+}
+.summary span:last-child:before {
+    background: #ea5353;
+}
+.filters,
+.bins {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin: 12px 0 20px;
+}
+.rows button,
+.columns {
+    display: grid;
+    grid-template-columns: minmax(0, 2.2fr) 1fr 0.7fr 0.8fr;
+    align-items: center;
+    text-align: left;
+    width: 100%;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+.columns {
+    background: var(--panel);
+    font-size: 13px;
+    border-radius: 8px 8px 0 0;
+}
+.rows button > :nth-last-child(-n + 2),
+.columns span:nth-last-child(-n + 2) {
+    text-align: center;
+}
+.rows button[data-on="true"] {
+    box-shadow: inset 3px 0 var(--mantine-color-brand-6);
+}
+button:not(:disabled):hover {
+    background-color: var(--mantine-color-default-hover);
+}
+[data-on="true"],
+button[data-on="true"]:hover {
+    background-color: var(--wash);
+}
+.photo {
+    flex: none;
+    width: 56px;
+    aspect-ratio: 1;
+    object-fit: contain;
+}
+.sprite {
+    background: url(/parts.png) no-repeat;
+    background-size: 300% 300%;
+}
+.paper {
+    display: grid;
+    place-items: center;
+    position: relative;
+    margin: 16px 0;
+    background-image: radial-gradient(var(--line) 0.8px, transparent 0.8px);
+    background-size: 13px 13px;
+    border-radius: 10px;
+    background-color: var(--panel);
+}
+.paper .photo {
+    width: min(85%, 24vh);
+}
+.paw {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+}
+.emptyPhoto {
+    font-size: 38px;
+    color: var(--muted);
+}
+dl {
+    margin: 0 0 16px;
+}
+dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+    padding: 8px 0;
+}
+dd {
+    margin: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+.bins div {
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    text-align: center;
+    padding: 4px;
+    box-shadow: 0 2px var(--line);
+}
+.bins div[data-on="true"] {
+    border-color: var(--mantine-color-brand-6);
+}
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 10px;
+}
+.grid button {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px;
+    position: relative;
+}
+.grid button[data-on="true"] {
+    border-color: var(--mantine-color-brand-6);
+}
+.grid .identity {
+    flex-direction: column;
+    margin-bottom: 6px;
+    overflow-wrap: anywhere;
+}
+.grid .photo {
+    width: 78%;
+}
+.grid button > span:first-of-type {
+    display: none;
+}
+.grid button > span:last-child {
+    position: absolute;
+    top: 6px;
+    left: 8px;
+    font-size: 12px;
+}
+.editorBody {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(240px, 1fr);
+    gap: var(--pad);
+    margin-top: 18px;
+}
+.editorBody > section {
+    min-width: 0;
+}
+.editorBody > section + section {
+    padding-left: var(--pad);
+    border-left: 1px solid var(--line);
+}
+@media (max-width: 1150px) {
+    .filters {
+        grid-template-columns: 1fr 1fr;
+    }
+    .rows button,
+    .columns {
+        grid-template-columns: minmax(0, 1fr) 65px 70px;
+    }
+    .rows button > :nth-child(2),
+    .columns > :nth-child(2) {
+        display: none;
+    }
+    .identity {
+        gap: 6px;
+    }
+    .rows .photo {
+        width: 40px;
+    }
+}
+@media (max-width: 900px) {
+    .shell {
+        height: auto;
+        min-height: 100dvh;
+        flex-wrap: wrap;
+        align-content: start;
+    }
+    nav,
+    .compact nav {
+        width: 100%;
+        flex-direction: row;
+        align-items: center;
+        padding: 8px;
+    }
+    .brand,
+    .compact .brand {
+        margin: 0;
+    }
+    .toggle,
+    nav > button:disabled,
+    nav small,
+    nav > button span {
+        display: none;
+    }
+    nav > button {
+        margin: 0;
+    }
+    aside,
+    main,
+    .editor {
+        width: 100%;
+        flex: auto;
+    }
+    .editorBody {
+        grid-template-columns: 1fr;
+    }
+    .editorBody > section + section {
+        padding: 0;
+        border: 0;
+    }
+    .summary {
+        font-size: 11px;
+        gap: 8px;
+    }
+    .rows button,
+    .columns {
+        padding-inline: 3px;
+    }
+}
+
+:root[data-mantine-color-scheme="dark"] {
+    --panel: #222326;
+    --muted: #bbb;
+}
+
+nav .toggle button {
+    width: 30px;
+    height: 30px;
+}
+.rows .identity > div:last-child {
+    min-width: 0;
+}
+.shell input::placeholder {
+    color: var(--muted);
+}
+
+.catalogScroll {
+    flex: 1;
+    min-width: 0;
+}
+.inspectionScroll {
+    width: clamp(310px, 29vw, 460px);
+}
+.inspectionScroll aside {
+    width: 100%;
+    min-height: 100dvh;
+}
+.sprite {
+    clip-path: inset(0 0 0 3%);
+}
+@media (max-width: 900px) {
+    .catalogScroll,
+    .inspectionScroll {
+        width: 100%;
+        flex: auto;
+    }
+}
+.pending {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: var(--panel);
+    opacity: 0.65;
+    display: grid;
+    place-items: center;
+}
+.workspace {
+    max-width: 1100px;
+    margin-inline: auto;
+}
+.record,
+.position {
+    border: 1px solid var(--line);
+    border-radius: var(--mantine-radius-md);
+    padding: var(--gap);
+    background: var(--mantine-color-body);
+}
+.record {
+    display: flex;
+    gap: var(--gap);
+    justify-content: space-between;
+    align-items: center;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.record strong {
+    white-space: nowrap;
+    font-size: 18px;
+}
+.record p {
+    white-space: pre-line;
+}
+.position {
+    display: grid;
+    gap: var(--gap);
+}

@@ -1,0 +1,39 @@
+import { expect, test } from "bun:test";
+
+import { blank } from "../src/catalog";
+import { applyMovement, emptyEntry, emptyLine, total } from "../src/ledger";
+test("an edited purchase replaces its previous effect", () => {
+    const parts = [{ ...blank, id: 3 }];
+    const purchase = {
+        ...emptyEntry("purchase"),
+        lines: [{ ...emptyLine, component: 3, quantity: 5 }],
+    };
+    expect(applyMovement(parts, undefined, purchase)[0].stock).toBe(0);
+    const receipt = { ...purchase, status: "received" };
+    const stock = applyMovement(parts, purchase, receipt);
+    expect(stock[0].stock).toBe(5);
+    expect(applyMovement(stock, receipt, receipt)[0].stock).toBe(5);
+    expect(applyMovement(stock, receipt, purchase)[0].stock).toBe(0);
+});
+test("a plan and a posted expense affect stock differently", () => {
+    const plan = { ...emptyEntry("project"), lines: [{ ...emptyLine, component: 1, quantity: 2 }] };
+    const parts = [{ ...blank, id: 1, stock: 5 }];
+    expect(applyMovement(parts, undefined, plan)[0].stock).toBe(5);
+    expect(applyMovement(parts, undefined, { ...plan, kind: "expense" })[0].stock).toBe(3);
+});
+test("historical value uses the stored unit price and rate", () => {
+    expect(
+        total({
+            ...emptyEntry("purchase"),
+            lines: [{ ...emptyLine, quantity: 2, amount: 500, rate: 400000, currency: "USD" }],
+        }),
+    ).toBe(400);
+});
+test("revaluation preserves the original price", () => {
+    const purchase = {
+        ...emptyEntry("purchase"),
+        lines: [{ ...emptyLine, currency: "USD", amount: 150, rate: 400000 }],
+    };
+    expect(total(purchase, { USD: 420000 })).toBe(63);
+    expect(total(purchase)).toBe(60);
+});

@@ -1,0 +1,8 @@
+{
+    "Controllers": ["Chip", "Voltage (V)", "Flash (MB)"],
+    "Sensors": ["Voltage (V)", "Temperature (°C)", "Humidity (%)", "Pressure (hPa)"],
+    "Power": ["Input (V)", "Output (V)"],
+    "Displays": ["Resolution", "Diagonal (in)"],
+    "Lighting": ["LEDs", "Voltage (V)"],
+    "Controls": ["Steps"]
+}

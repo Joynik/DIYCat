@@ -1,0 +1,78 @@
+import schema from "./categories.json";
+export const categories = Object.keys(schema);
+export const bins = Array.from(
+    { length: 36 },
+    (_, i) => "ABC"[Math.floor(i / 12)] + "-" + String((i % 12) + 1).padStart(2, "0"),
+);
+export const blank = {
+    id: -1,
+    revision: 0,
+    name: "",
+    full: "",
+    model: "",
+    article: "",
+    category: "",
+    maker: "",
+    location: "",
+    stock: 0,
+    active: true,
+    status: "Standard",
+    favorite: false,
+    description: "",
+    notes: "",
+    specs: "",
+    width: "",
+    length: "",
+    height: "",
+    values: {} as Record<string, string>,
+    photos: [] as string[],
+    interfaces: [] as string[],
+};
+export type Part = typeof blank;
+export const fields: Record<string, string[]> = schema;
+export const demo: Part[] = [
+    ["ESP32 DevKit V1", "Espressif", 0, 12, "A-03", "USB", "ESP32-WROOM-32", "3.3", "4"],
+    ["BME280", "Bosch", 1, 8, "B-01", "I²C,SPI", "1.71 – 3.6", "−40 – 85", "0 – 100", "300 – 1100"],
+    ["Arduino Nano", "Arduino", 0, 15, "A-05", "USB", "ATmega328P", "5"],
+    ["LM2596", "TI", 2, 10, "C-02", "", "4 – 40", "1.25 – 35"],
+    ["OLED 0.96″", "SSD1306", 3, 20, "B-03", "I²C", "128 × 64", "0.96"],
+    ["Raspberry Pi Pico", "Raspberry Pi", 0, 6, "A-04", "USB", "RP2040", "3.3", "2"],
+    ["HC-SR04", "Generic", 1, 2, "B-02", "", "5"],
+    ["WS2812B", "NeoPixel", 4, 25, "C-01", "", "3", "5"],
+    ["Rotary encoder", "Generic", 5, 0, "A-06", "", "20"],
+].map((row, id) => {
+    const [name, maker, c, stock, location, ports, ...data] = row.map(String);
+    const category = categories[+c];
+    return Object.assign({}, blank, {
+        id,
+        name,
+        maker,
+        category,
+        stock: +stock,
+        location,
+        model: name,
+        active: id !== 8,
+        status: id === 8 ? "Archived" : "Standard",
+        interfaces: ports ? ports.split(",") : [],
+        values: Object.fromEntries(data.map((v, i) => [fields[category][i], v])),
+    });
+});
+export function matches(p: Part, q: string, filters: string[], favorites: boolean) {
+    const [category, status, activity, stock] = filters;
+    return (
+        (!favorites || p.favorite) &&
+        (!category || category === p.category) &&
+        (!status || status === p.status) &&
+        (!activity || p.active === (activity === "Active")) &&
+        (!stock ||
+            (stock === "Available"
+                ? p.stock > 0
+                : stock === "Low stock"
+                  ? p.stock > 0 && p.stock < 5
+                  : p.stock === 0)) &&
+        [p.name, p.model, p.maker, p.article, p.location, p.full, p.category]
+            .join(" ")
+            .toLowerCase()
+            .includes(q.trim().toLowerCase())
+    );
+}
