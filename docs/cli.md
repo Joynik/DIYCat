@@ -3,8 +3,28 @@
 Open a library in DIYCat first. You can then close the app. The bundled command-line interface (CLI)
 uses the same library.
 
-Give your agent the [DIYCat skill](../skills/diycat/SKILL.md). At the start of each session, choose
-how the agent should handle edits.
+## Connect the skill
+
+Attach the entire [DIYCat skill folder](../skills/diycat/) to your agent. Keep `SKILL.md`,
+`agents/`, `references/` and `scripts/` together. For a local Codex installation, you can link the
+folder from the repository root if the destination is unused.
+
+```sh
+mkdir -p "$HOME/.codex/skills"
+ln -s "$PWD/skills/diycat" "$HOME/.codex/skills/diycat"
+```
+
+Open a new chat and try this read-only request.
+
+> $diycat Manual mode. Check the CLI version and show up to ten categories. Save nothing.
+
+An empty category list means the connected library has no categories. Add the first one in DIYCat.
+The skill uses the installed app and needs no MCP server. The optional jq filter summarizes previews
+locally. Only the relevant workflow guide needs to enter the conversation.
+
+## Choose a mode
+
+Choose a mode at the start of each chat. You can change it during the conversation.
 
 - **Manual** shows the proposed changes and waits for your approval before each write.
 - **Semi-automatic** applies straightforward edits and asks about ambiguous or bulk changes.
