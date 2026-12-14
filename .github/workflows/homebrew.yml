@@ -1,0 +1,119 @@
+name: Update Homebrew tap
+
+on:
+    workflow_call:
+        inputs:
+            version:
+                required: true
+                type: string
+        secrets:
+            HOMEBREW_TAP_SSH_KEY:
+                required: true
+    workflow_dispatch:
+        inputs:
+            version:
+                description: Published release tag
+                required: true
+                type: string
+
+permissions:
+    contents: read
+
+concurrency:
+    group: diycat-homebrew
+    cancel-in-progress: false
+
+jobs:
+    update:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        if: github.repository == 'Joynik/DIYCat'
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: Joynik/homebrew-tap
+                  ref: main
+                  ssh-key: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
+            - name: Update the cask from the latest published release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  VERSION: ${{ inputs.version }}
+              run: |
+                  [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+                  gh api "repos/$GH_REPO/releases/latest" > "$RUNNER_TEMP/diycat-release.json"
+                  if [[ "$(jq -er '.tag_name' "$RUNNER_TEMP/diycat-release.json")" != "$VERSION" ]]; then
+                      echo "Skipping $VERSION because it is no longer the latest release."
+                      exit 0
+                  fi
+
+                  checksum=$(
+                      jq -er --arg name "DIYCat-$VERSION-macos-arm64.dmg" '
+                          .assets[] | select(.name == $name and .state == "uploaded")
+                          | .digest | select(test("^sha256:[0-9a-f]{64}$")) | split(":")[1]
+                      ' "$RUNNER_TEMP/diycat-release.json"
+                  )
+                  cat > Casks/diycat.rb <<CASK
+                  cask "diycat" do
+                    version "$VERSION"
+                    sha256 "$checksum"
+
+                    url "https://github.com/Joynik/DIYCat/releases/download/#{version}/DIYCat-#{version}-macos-arm64.dmg"
+                    name "DIYCat"
+                    desc "Local catalog for electronic components and DIY projects"
+                    homepage "https://github.com/Joynik/DIYCat"
+
+                    livecheck do
+                      url :url
+                      strategy :github_latest
+                    end
+
+                    depends_on arch: :arm64
+                    depends_on :macos
+
+                    app "DIYCat.app"
+                    binary "#{appdir}/DIYCat.app/Contents/MacOS/diycat"
+
+                    postflight_steps do
+                      run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/DIYCat.app"]
+                    end
+                  end
+                  CASK
+                  ruby -c Casks/diycat.rb
+                  # Register on first publication. The daily updater handles third-party packages only.
+                  python3 - <<'PY'
+                  from pathlib import Path
+
+                  updater = Path("update-packages/update.sh")
+                  script = updater.read_text()
+                  if "Casks/diycat.rb" not in script:
+                      marker = "    Casks/macbeyond.rb|"
+                      if script.count(marker) != 1:
+                          raise SystemExit("Review the tap's daily exclusion list")
+                      updater.write_text(script.replace(marker, "    Casks/diycat.rb|Casks/macbeyond.rb|"))
+
+                  readme = Path("README.md")
+                  text = readme.read_text()
+                  if "joynik/tap/diycat" not in text:
+                      marker = "| [imgo]("
+                      if text.count(marker) != 1:
+                          raise SystemExit("Review the tap's cask table")
+                      row = ("| [diycat](https://github.com/Joynik/DIYCat) | Local catalog for electronic "
+                             "components and DIY projects | `brew install --cask joynik/tap/diycat` |")
+                      readme.write_text(text.replace(marker, row + "\n" + marker))
+                  PY
+                  bash -n update-packages/update.sh
+                  git add Casks/diycat.rb README.md update-packages/update.sh
+                  git diff --cached --check
+                  if git diff --cached --quiet; then
+                      exit 0
+                  fi
+                  git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "chore(diycat): update to $VERSION"
+                  for attempt in 1 2 3; do
+                      git pull --rebase origin main
+                      if git push origin HEAD:main; then
+                          exit 0
+                      fi
+                      sleep "$attempt"
+                  done
+                  exit 1
