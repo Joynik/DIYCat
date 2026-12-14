@@ -1,4 +1,5 @@
 import type { Part } from "./catalog";
+import type { Rules } from "./specs";
 export type Kind = "project" | "purchase" | "expense" | "category" | "note";
 export const sections: Record<number, Kind> = {
     2: "category",
@@ -35,6 +36,7 @@ export function emptyEntry(kind: Kind) {
         number: "",
         parent: null as number | null,
         project: null as number | null,
+        rules: {} as Rules,
         fields: [] as string[],
         lines: [] as Line[],
     };

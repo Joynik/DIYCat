@@ -42,6 +42,7 @@ import { Backup, useSchedule } from "./Backup";
 import { blank, categories, demo, duplicatePart, fields, matches, type Part } from "./catalog";
 import { Editor } from "./Editor";
 import { applyMovement, categoryLabel, categoryPaths, type Entry, localFields } from "./ledger";
+import { defaults, displayValue, fieldRule, inheritedRules } from "./specs";
 import {
     desktop,
     type Library,
@@ -115,6 +116,10 @@ function App({
     );
     const [parts, setParts] = useState(library?.parts ?? demo);
     const paths = React.useMemo(() => categoryPaths(entries), [entries]);
+    const rules = React.useMemo(
+        () => new Map(Array.from(paths, ([key, branch]) => [key, inheritedRules(branch)])),
+        [paths],
+    );
     const definitions = React.useMemo(
         () => ({ ...(!connected ? fields : {}), ...localFields(entries, connected ? parts : []) }),
         [connected, entries, parts],
@@ -175,6 +180,19 @@ function App({
         [parts, q, filters, fav, paths],
     );
     const item = React.useMemo(() => list.find((p) => p.id === id) ?? list[0], [list, id]);
+    const specs = React.useMemo(() => {
+        if (!item) {
+            return {};
+        }
+        const schema = rules.get(item.category) ?? {};
+        const { values, units } = defaults(schema, item);
+        return Object.fromEntries(
+            Object.entries(values).map(([key, value]) => [
+                key,
+                displayValue(fieldRule(schema, key), value, units[key], t),
+            ]),
+        );
+    }, [item, rules, t]);
     const reset = React.useCallback(() => {
         search("");
         filter(["", "", "", ""]);
@@ -536,6 +554,7 @@ function App({
                             demoMode={!connected}
                             categories={choices[0]}
                             fields={definitions}
+                            rules={rules}
                             t={t}
                             part={draft}
                             cancel={cancelEdit}
@@ -736,7 +755,7 @@ function App({
                                                     item.maker,
                                                 [t("Power supply", "Питание", "Живлення")]:
                                                     item.power,
-                                                ...item.values,
+                                                ...specs,
                                                 [t("Interface", "Интерфейс", "Інтерфейс")]:
                                                     item.interfaces.join(", "),
                                             })

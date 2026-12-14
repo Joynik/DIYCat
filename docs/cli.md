@@ -55,3 +55,17 @@ retains photos during edits. Add new photos in the app.
 
 Return to the catalog window to refresh it. If an editor is open, DIYCat keeps your draft. If the
 revision has changed, review the latest card before trying to save again.
+
+## Specification rules (after 0.2.0)
+
+Run `"$app" schema` to inspect the effective rules for each category. Use strings in `values`. Send
+a number as `"5"`, a range as `"2 ... 8"` or `"2"`, a pair as `"12x5"` and a boolean as `"true"` or
+`"false"`. Use an exact option for single choice. Encode multiple choices as a JSON array inside a
+string.
+
+```json
+{"values":{"Voltage":"5","Modes":"[\"A\",\"B\"]"},"units":{"Voltage":"V"}}
+```
+
+Use field names and units from your library. Supplying `units` replaces the whole map. Inspect
+`after` in a dry run to check defaults and selected units before saving.

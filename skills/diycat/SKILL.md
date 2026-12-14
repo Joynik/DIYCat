@@ -12,10 +12,12 @@ it until the user changes it.
 - Semi-automatic — apply clear individual edits. Confirm ambiguous or bulk changes first.
 - Automatic — apply requested edits within the agreed scope and report the results.
 
-Use the executable inside DIYCat.app/Contents/MacOS/diycat. Check --help and categories first.
-Search by model and article before creating a card. Read the existing card with get before editing.
-Use the exact category and field names. Keep units. Omit uncertain values and cite sources in notes.
-Never edit the database, settings or photos directly. Stock comes from purchases and expenses.
+Use the executable inside DIYCat.app/Contents/MacOS/diycat. Check --help and categories first. If
+available, run schema before editing. Respect inherited rules and preserve existing units. Review
+the resolved defaults and units in the dry run. Search by model and article before creating a card.
+Read the existing card with get before editing. Use the exact category and field names. Keep units.
+Omit uncertain values and cite sources in notes. Never edit the database, settings or photos
+directly. Stock comes from purchases and expenses.
 
 Pass one JSON object via stdin to create or update ID. Include the current revision for updates.
 Merge existing values before changing that object because the CLI replaces the whole field. Run with

@@ -27,6 +27,7 @@ export const blank = {
     width: "",
     length: "",
     height: "",
+    units: {} as Record<string, string>,
     values: {} as Record<string, string>,
     photos: [] as string[],
     interfaces: [] as string[],
@@ -40,6 +41,7 @@ export function duplicatePart(source: Part): Part {
         stock: 0,
         photos: [],
         favorite: false,
+        units: { ...source.units },
         values: { ...source.values },
         interfaces: [...source.interfaces],
     };

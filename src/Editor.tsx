@@ -18,6 +18,8 @@ import * as React from "react";
 import { useState } from "react";
 
 import { bins, type Part } from "./catalog";
+import { Specification } from "./Specifications";
+import { defaults, fieldRule, issue, type Rules } from "./specs";
 import { Photo, Picture, Tool, type Translate, translate } from "./ui";
 
 const dimensions = ["width", "length", "height"] as const;
@@ -31,6 +33,7 @@ export function Editor({
     part,
     categories,
     fields,
+    rules,
     t,
     save,
     cancel,
@@ -39,6 +42,7 @@ export function Editor({
     part: Part;
     categories: { value: string; label: string }[];
     fields: Record<string, string[]>;
+    rules: Map<string, Rules>;
     t: Translate;
     save: (part: Part) => void;
     cancel: () => void;
@@ -47,8 +51,9 @@ export function Editor({
     const [busy, setBusy] = React.useState(false);
     const [error, setError] = React.useState(false);
     const required = t("Required", "Обязательное поле", "Обов’язкове поле");
+    const [submitted, markSubmitted] = useState(false);
     const form = useForm({
-        initialValues: part,
+        initialValues: { ...part, ...defaults(rules.get(part.category) ?? {}, part) },
         validate: {
             name: (v) => (v.trim() ? null : required),
             category: (v) => (v ? null : required),
@@ -112,9 +117,10 @@ export function Editor({
             ) {
                 return;
             }
-            setValues({ category: v, values: {} });
+            setValues({ category: v, ...defaults(rules.get(v) ?? {}) });
+            markSubmitted(false);
         },
-        [setValues, p.category, p.values, t],
+        [setValues, p.category, p.values, t, rules],
     );
     const dropPhotos = React.useCallback(
         (e: React.DragEvent<HTMLDivElement>) => {
@@ -134,10 +140,12 @@ export function Editor({
         [setFieldValue],
     );
     const changeSpec = React.useCallback(
-        (e: React.ChangeEvent<HTMLInputElement>) => {
-            const { name, value } = e.currentTarget;
-            setFieldValue("values", (old) => ({ ...old, [name]: value }));
-        },
+        (key: string, value: string) =>
+            setFieldValue("values", (old) => ({ ...old, [key]: value })),
+        [setFieldValue],
+    );
+    const changeUnit = React.useCallback(
+        (key: string, value: string) => setFieldValue("units", (old) => ({ ...old, [key]: value })),
         [setFieldValue],
     );
     const cover = React.useCallback(
@@ -179,7 +187,22 @@ export function Editor({
         <form
             className="editor"
             onSubmit={form.onSubmit(
-                (data) => save({ ...data, name: data.name.trim() }),
+                (data) => {
+                    const invalid = Object.entries(rules.get(data.category) ?? {}).some(
+                        ([name, rule]) =>
+                            issue(
+                                rule,
+                                Object.hasOwn(data.values, name) ? data.values[name] : "",
+                                t,
+                            ),
+                    );
+                    if (invalid) {
+                        markSubmitted(true);
+                        setTab("specs");
+                        return;
+                    }
+                    save({ ...data, name: data.name.trim() });
+                },
                 () => setTab("details"),
             )}
         >
@@ -295,12 +318,17 @@ export function Editor({
                                 />
                                 {(Object.hasOwn(fields, p.category) ? fields[p.category] : []).map(
                                     (k) => (
-                                        <TextInput
+                                        <Specification
                                             key={k}
-                                            label={demoMode ? translate(t, k) : k}
-                                            value={p.values[k] || ""}
                                             name={k}
-                                            onChange={changeSpec}
+                                            label={demoMode ? translate(t, k) : k}
+                                            value={Object.hasOwn(p.values, k) ? p.values[k] : ""}
+                                            unit={Object.hasOwn(p.units, k) ? p.units[k] : ""}
+                                            rule={fieldRule(rules.get(p.category), k)}
+                                            change={changeSpec}
+                                            changeUnit={changeUnit}
+                                            submitted={submitted}
+                                            t={t}
                                         />
                                     ),
                                 )}

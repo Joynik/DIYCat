@@ -1,0 +1,308 @@
+//! Local specification definitions. Old cards keep their string values and revisions.
+use super::{Entry, Library, Part, Result, ledger};
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Default, Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum FieldKind {
+    #[default]
+    String,
+    Text,
+    Number,
+    Range,
+    Pair,
+    Boolean,
+    Radio,
+    Checkbox,
+}
+
+#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Rule {
+    kind: FieldKind,
+    options: Vec<String>,
+    units: Vec<String>,
+    initial: String,
+    required: bool,
+    min: String,
+    max: String,
+}
+pub type Rules = BTreeMap<String, Rule>;
+
+fn number(value: &str) -> Result<f64> {
+    let v = value.trim().parse::<f64>()?;
+    if !v.is_finite() {
+        return Err("Expected a finite number".into());
+    }
+    Ok(v)
+}
+fn distinct(items: &[String]) -> bool {
+    let mut seen = BTreeSet::new();
+    items
+        .iter()
+        .all(|s| !s.trim().is_empty() && s.trim() == s && seen.insert(s))
+}
+impl Rule {
+    fn check(&self) -> Result<()> {
+        use FieldKind::*;
+        if !distinct(&self.options) || !distinct(&self.units) {
+            return Err("Expected distinct, nonempty options and units".into());
+        }
+        if matches!(self.kind, Radio | Checkbox) == self.options.is_empty() {
+            return Err("Check the available choices".into());
+        }
+        if self.kind != Number && (!self.min.is_empty() || !self.max.is_empty()) {
+            return Err("Only numbers accept limits".into());
+        }
+        let min = (!self.min.is_empty())
+            .then(|| number(&self.min))
+            .transpose()?;
+        let max = (!self.max.is_empty())
+            .then(|| number(&self.max))
+            .transpose()?;
+        if min.zip(max).is_some_and(|(a, b)| a > b) {
+            return Err("Minimum exceeds maximum".into());
+        }
+        if !self.initial.is_empty() {
+            self.validate(&self.initial)?;
+        }
+        Ok(())
+    }
+    fn validate(&self, value: &str) -> Result<()> {
+        use FieldKind::*;
+        if value.trim().is_empty() {
+            return if self.required {
+                Err("Value required".into())
+            } else {
+                Ok(())
+            };
+        }
+        match self.kind {
+            Number => {
+                let n = number(value)?;
+                if (!self.min.is_empty() && n < number(&self.min)?)
+                    || (!self.max.is_empty() && n > number(&self.max)?)
+                {
+                    return Err("Number outside limits".into());
+                }
+            }
+            Range => {
+                if let Some((from, to)) = value.split_once(" ... ") {
+                    if number(from)? > number(to)? {
+                        return Err("Reversed range".into());
+                    }
+                } else {
+                    number(value)?;
+                }
+            }
+            Pair => {
+                let (a, b) = value
+                    .split_once('x')
+                    .ok_or("Both dimensions are required")?;
+                number(a)?;
+                number(b)?;
+            }
+            Boolean if !matches!(value, "true" | "false") => {
+                return Err("Expected true or false".into());
+            }
+            Radio if !self.options.iter().any(|item| item == value) => {
+                return Err("Unknown option".into());
+            }
+            Checkbox => {
+                let items: Vec<std::string::String> = serde_json::from_str(value)?;
+                if (self.required && items.is_empty())
+                    || !distinct(&items)
+                    || items.iter().any(|v| !self.options.contains(v))
+                {
+                    return Err("Check selected options".into());
+                }
+            }
+            _ => (),
+        }
+        Ok(())
+    }
+}
+
+pub fn validate_entry(entry: &Entry) -> Result<()> {
+    if !distinct(&entry.fields) || entry.fields.iter().any(|name| name.chars().count() > 120) {
+        return Err("Use unique field names up to 120 characters".into());
+    }
+    for (name, rule) in &entry.rules {
+        if !entry.fields.contains(name) {
+            return Err("Unknown field definition".into());
+        }
+        rule.check().map_err(|e| format!("{name}: {e}"))?;
+    }
+    Ok(())
+}
+
+pub fn schema(db: &Connection) -> Result<BTreeMap<String, Rules>> {
+    let rows = ledger::categories(db)?;
+    let mut schema = BTreeMap::new();
+    for row in rows.values() {
+        let mut rules = Rules::new();
+        for ancestor in ledger::lineage(&rows, row)? {
+            for name in &ancestor.fields {
+                rules
+                    .entry(name.clone())
+                    .or_insert_with(|| ancestor.rules.get(name).cloned().unwrap_or_default());
+            }
+        }
+        schema.insert(row.name.clone(), rules);
+    }
+    Ok(schema)
+}
+
+// Validate only affected categories. Missing required values can be filled on the next card edit.
+pub fn check_existing(db: &Connection, previous: &BTreeMap<String, Rules>) -> Result<()> {
+    let mut statement = db.prepare("SELECT document FROM components WHERE category=?")?;
+    for (category, rules) in schema(db)? {
+        if previous.get(&category) == Some(&rules) {
+            continue;
+        }
+        for row in statement.query_map([&category], |row| row.get::<_, String>(0))? {
+            let card: Part = serde_json::from_str(&row?)?;
+            for (name, rule) in &rules {
+                let Some(value) = card.values.get(name).filter(|v| !v.is_empty()) else {
+                    continue;
+                };
+                if rule.validate(value).is_err()
+                    || card
+                        .units
+                        .get(name)
+                        .is_some_and(|unit| !rule.units.contains(unit))
+                {
+                    return Err(format!(
+                        "{} · {name}: incompatible with existing component {}",
+                        category, card.name
+                    )
+                    .into());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn apply(db: &Connection, part: &mut Part) -> Result<()> {
+    let all = schema(db)?;
+    if let Some(rules) = all.get(&part.category) {
+        for (name, rule) in rules {
+            if !rule.initial.is_empty() {
+                part.values
+                    .entry(name.clone())
+                    .or_insert_with(|| rule.initial.clone());
+            }
+            rule.validate(part.values.get(name).map_or("", String::as_str))
+                .map_err(|e| format!("{name}: {e}"))?;
+            if part.values.get(name).is_none_or(String::is_empty) {
+                part.units.remove(name);
+                continue;
+            }
+            if let Some(first) = rule.units.first() {
+                let unit = part
+                    .units
+                    .entry(name.clone())
+                    .or_insert_with(|| first.clone());
+                if !rule.units.contains(unit) {
+                    return Err(format!("{name}: Unknown unit").into());
+                }
+            } else if part.units.contains_key(name) {
+                return Err(format!("{name}: Unexpected unit").into());
+            }
+        }
+    }
+    if part.units.keys().any(|name| {
+        !part.values.contains_key(name)
+            && !all
+                .get(&part.category)
+                .is_some_and(|rules| rules.contains_key(name))
+    }) {
+        return Err("Unit without a field".into());
+    }
+    Ok(())
+}
+impl Library {
+    pub fn category_rules(&self) -> Result<BTreeMap<String, Rules>> {
+        schema(&self.db)
+    }
+    pub fn preview(&self, part: Part) -> Result<Part> {
+        let mut part = Self::validate(part)?;
+        apply(&self.db, &mut part)?;
+        Ok(part)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn typed_fields_reject_invalid_values_and_limits() -> Result<()> {
+        for (kind, valid, invalid) in [
+            ("number", "-2.5", "NaN"),
+            ("range", "-20 ... 40", "10 ... 5"),
+            ("pair", "3x2", "3x"),
+            ("boolean", "false", "maybe"),
+            ("radio", "Red", "Blue"),
+            ("checkbox", r#"["Red"]"#, r#"["Blue"]"#),
+            ("string", "short", ""),
+            ("text", "line\nline", " "),
+        ] {
+            let mut value = json!({"kind":kind,"required":true});
+            if matches!(kind, "radio" | "checkbox") {
+                value["options"] = json!(["Red", "Green"]);
+            }
+            let rule: Rule = serde_json::from_value(value)?;
+            rule.check()?;
+            rule.validate(valid)?;
+            assert!(rule.validate(invalid).is_err());
+        }
+        let rule: Rule =
+            serde_json::from_value(json!({"kind":"number","min":"2","max":"5","initial":"9"}))?;
+        assert!(rule.check().is_err());
+        assert!(rule.validate("1").is_err());
+        rule.validate("5")?;
+        Ok(())
+    }
+    #[test]
+    fn inherited_rules_apply_in_preview_save_and_restore() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut lib = Library::create(root.path())?;
+        let parent=lib.save_entry(serde_json::from_value(json!({"id":-1,"revision":0,"name":"A","kind":"category","fields":["Voltage"],"rules":{"Voltage":{"kind":"number","units":["V","mV"],"initial":"5","required":true}}}))?)?;
+        lib.save_entry(serde_json::from_value(
+            json!({"id":-1,"revision":0,"name":"B","kind":"category","parent":parent.id}),
+        )?)?;
+        let part = Part {
+            id: -1,
+            name: "Sensor".into(),
+            category: "B".into(),
+            ..Default::default()
+        };
+        let mut preview = lib.preview(part.clone())?;
+        assert_eq!(preview.values["Voltage"], "5");
+        assert_eq!(preview.units["Voltage"], "V");
+        assert!(lib.cards()?.is_empty());
+        preview.units.insert("Voltage".into(), "kg".into());
+        assert!(lib.save(preview).is_err());
+        let mut saved = lib.save(part)?;
+        saved.units.insert("Voltage".into(), "mV".into());
+        saved.values.insert("Voltage".into(), "3300".into());
+        lib.save(saved)?;
+        let mut incompatible = parent.clone();
+        incompatible.rules.get_mut("Voltage").unwrap().units = vec!["V".into()];
+        assert!(lib.save_entry(incompatible).is_err());
+        assert_eq!(lib.category_rules()?["B"]["Voltage"].units, ["V", "mV"]);
+        let dest = tempfile::tempdir()?;
+        let zip = lib.archive(dest.path())?;
+        let restored = Library::open(&crate::archive::restore(&zip, dest.path())?)?;
+        assert_eq!(
+            restored.category_rules()?["B"]["Voltage"].kind,
+            FieldKind::Number
+        );
+        assert_eq!(restored.cards()?[0].units["Voltage"], "mV");
+        Ok(())
+    }
+}

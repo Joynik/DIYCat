@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Configure eight specification types, units, defaults, required fields and numeric limits.
+- Inspect inherited rules with the CLI `schema` command and validate them during previews and saves.
+
 ## 0.2.0 — 2026-12-14
 
 ### Added

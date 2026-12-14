@@ -140,3 +140,17 @@ descendants.
 For example, give **Sensors** a **Supply voltage** field. Add **Temperature sensors** beneath it
 with a **Range** field. A component in the subcategory has both fields. Filtering by **Sensors**
 includes the whole branch. Moving the branch preserves values already entered on cards.
+
+## Configure specifications
+
+Open **Categories** and edit a category. Type a specification name and press Enter. Expand the field
+to choose short text, long text, number, range, pair, yes/no, single choice or multiple choice.
+Enter each choice separately. Set a default or mark the field as required. For a number, you can set
+inclusive lower and upper limits.
+
+Add units in the order you want them to appear. The first unit is the default. Changing a unit keeps
+the number unchanged. Enter the converted number yourself.
+
+Subcategories inherit fields. If two levels define the same name, the highest ancestor wins. DIYCat
+rejects changes that invalidate a stored value or unit for a retained field. New required fields can
+be filled when you next edit a card.

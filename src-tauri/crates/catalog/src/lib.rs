@@ -1,6 +1,7 @@
 //! Local library shared by the desktop app and the future CLI.
 pub mod archive;
 mod ledger;
+pub mod specs;
 pub use ledger::{Entry, Kind, Line};
 mod photos;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
@@ -44,6 +45,8 @@ pub struct Part {
     pub length: String,
     pub height: String,
     pub values: BTreeMap<String, String>,
+    #[serde(default)]
+    pub units: BTreeMap<String, String>,
     pub photos: Vec<String>,
     pub interfaces: Vec<String>,
 }
@@ -193,6 +196,7 @@ impl Library {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        specs::apply(&tx, &mut part)?;
         if part.id == -1 && part.revision == 0 {
             part.id = tx.query_row("SELECT coalesce(max(id),0)+1 FROM components", [], |r| {
                 r.get(0)

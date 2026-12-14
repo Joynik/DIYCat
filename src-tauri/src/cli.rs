@@ -23,6 +23,8 @@ enum Command {
     Get { id: i64 },
     /// List local categories and their fields
     Categories,
+    /// Show field types, units, defaults and choices for each category
+    Schema,
     /// Inspect previous versions
     History { id: i64 },
     /// Create from JSON on stdin or --file
@@ -124,7 +126,7 @@ fn write(
         part.revision = base.revision;
         part.stock = base.stock;
     }
-    part = Library::validate(part)?;
+    part = lib.preview(part)?;
     let categories = schema(lib)?;
     let allowed = categories[&part.category]
         .as_array()
@@ -164,6 +166,7 @@ fn execute(file: &Path, command: Command) -> Result<Value> {
             let (_, lib) = current(file)?.ok_or("Open a library in DIYCat first")?;
             return match cmd {
                 Command::Categories => schema(&lib),
+                Command::Schema => Ok(json!(lib.category_rules()?)),
                 Command::History { id } => Ok(json!(lib.history(id)?)),
                 Command::Get { id } => Ok(json!(
                     lib.cards()?
@@ -211,10 +214,15 @@ fn preview_conflict_duplicate_and_undo() -> Result<()> {
     assert_eq!(schema(&lib)?, json!({}));
     assert!(write(&mut lib, None, doc.clone(), true, None).is_err());
     lib.save_entry(serde_json::from_value(
-        json!({"id":-1,"revision":0,"name":"Sensors","kind":"category","fields":["Local field"]}),
+        json!({"id":-1,"revision":0,"name":"Sensors","kind":"category","fields":["Local field"],"rules":{"Local field":{"kind":"number","units":["V"],"initial":"5"}}}),
     )?)?;
     assert_eq!(schema(&lib)?, json!({"Sensors":["Local field"]}));
-    write(&mut lib, None, doc.clone(), true, None)?;
+    let preview = write(&mut lib, None, doc.clone(), true, None)?;
+    assert_eq!(preview["after"]["values"]["Local field"], "5");
+    assert_eq!(preview["after"]["units"]["Local field"], "V");
+    let mut invalid = doc.clone();
+    invalid["units"] = json!({"Local field":"A"});
+    assert!(write(&mut lib, None, invalid, true, None).is_err());
     assert!(lib.cards()?.is_empty());
     write(&mut lib, None, doc.clone(), false, None)?;
     assert!(write(&mut lib, None, doc, false, None).is_err());

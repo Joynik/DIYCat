@@ -1,0 +1,302 @@
+import {
+    Accordion,
+    Group,
+    MultiSelect,
+    NumberInput,
+    Select,
+    SimpleGrid,
+    Stack,
+    Switch,
+    TagsInput,
+    Text,
+    Textarea,
+    TextInput,
+} from "@mantine/core";
+import * as React from "react";
+
+import { choices, fieldRule, isKind, issue, kinds, plain, type Rule, type Rules } from "./specs";
+import type { Translate } from "./ui";
+
+type Props = {
+    t: Translate;
+    name: string;
+    rule: Rule;
+    value: string;
+    change: (key: string, value: string) => void;
+    definition?: boolean;
+    submitted?: boolean;
+};
+function Value({ t, name, rule, value, change, definition = false, submitted = false }: Props) {
+    const { kind, options } = rule;
+    const label = definition ? t("Default value", "По умолчанию", "За замовчуванням") : name;
+    const error = submitted || value ? issue(rule, value, t, definition) : null;
+    const attrs = { label, withAsterisk: rule.required && !definition, error };
+    const set = React.useCallback(
+        (v: string | number | bigint | null) => change(name, String(v ?? "")),
+        [change, name],
+    );
+    const text = React.useCallback(
+        (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+            set(e.currentTarget.value),
+        [set],
+    );
+    const multiple = React.useCallback(
+        (v: string[]) => set(v.length ? JSON.stringify(v) : ""),
+        [set],
+    );
+    const yesNo = React.useMemo(
+        () => [
+            { label: t("Yes", "Да", "Так"), value: "true" },
+            { label: t("No", "Нет", "Ні"), value: "false" },
+        ],
+        [t],
+    );
+    const selected = React.useMemo(() => choices(value) ?? [], [value]);
+    const pair = kind === "pair";
+    const separator = pair ? "x" : " ... ";
+    const [a = "", b = ""] = value.split(separator);
+    const first = React.useCallback(
+        (v: number | string) => set(b ? v + separator + b : String(v)),
+        [b, separator, set],
+    );
+    const second = React.useCallback(
+        (v: number | string) => set(v === "" ? a : a + separator + v),
+        [a, separator, set],
+    );
+    if (kind === "radio" || kind === "boolean") {
+        return (
+            <Select
+                {...attrs}
+                clearable
+                data={kind === "radio" ? options : yesNo}
+                value={value || null}
+                onChange={set}
+            />
+        );
+    }
+    if (kind === "checkbox") {
+        return <MultiSelect {...attrs} data={options} value={selected} onChange={multiple} />;
+    }
+    if (kind === "number") {
+        return (
+            <NumberInput
+                {...attrs}
+                hideControls
+                value={value}
+                onChange={set}
+                description={
+                    rule.min || rule.max
+                        ? (rule.min || "−∞") + " … " + (rule.max || "∞")
+                        : undefined
+                }
+            />
+        );
+    }
+    if (kind === "range" || pair) {
+        return (
+            <SimpleGrid cols={2}>
+                <NumberInput
+                    {...attrs}
+                    hideControls
+                    label={label + " · " + (pair ? "1" : t("From", "От", "Від"))}
+                    value={a}
+                    onChange={first}
+                />
+                <NumberInput
+                    hideControls
+                    label={label + " · " + (pair ? "2" : t("To", "До", "До"))}
+                    value={b}
+                    onChange={second}
+                />
+            </SimpleGrid>
+        );
+    }
+    if (kind === "text") {
+        return <Textarea {...attrs} value={value} onChange={text} autosize minRows={2} />;
+    }
+    return <TextInput {...attrs} value={value} onChange={text} />;
+}
+
+export function Specification({
+    t,
+    name,
+    rule,
+    value,
+    change,
+    unit,
+    changeUnit,
+    submitted,
+    label,
+}: Props & { label: string; unit: string; changeUnit: (name: string, unit: string) => void }) {
+    const select = React.useCallback(
+        (v: string | null) => {
+            if (v) {
+                changeUnit(name, v);
+            }
+        },
+        [changeUnit, name],
+    );
+    const update = React.useCallback((_: string, v: string) => change(name, v), [change, name]);
+    return (
+        <Group wrap="nowrap" align="end" gap="xs">
+            <div className="spacer">
+                <Value
+                    t={t}
+                    name={label}
+                    rule={rule}
+                    value={value}
+                    change={update}
+                    submitted={submitted}
+                />
+            </div>
+            {rule.units.length > 1 ? (
+                <Select
+                    w="30%"
+                    allowDeselect={false}
+                    label={t("Unit", "Единица", "Одиниця")}
+                    data={rule.units}
+                    value={unit}
+                    onChange={select}
+                />
+            ) : (
+                unit && <Text>{unit}</Text>
+            )}
+        </Group>
+    );
+}
+type Config = {
+    t: Translate;
+    name: string;
+    rule: Rule;
+    update: (name: string, rule: Rule) => void;
+};
+function Configure({ t, name, rule, update }: Config) {
+    const types = React.useMemo(
+        () => Object.entries(kinds).map(([value, title]) => ({ value, label: t(...title) })),
+        [t],
+    );
+    const patch = React.useCallback(
+        (delta: Partial<Rule>) => update(name, { ...rule, ...delta }),
+        [update, name, rule],
+    );
+    const type = React.useCallback(
+        (v: string | null) => {
+            if (v && v !== rule.kind && isKind(v)) {
+                update(name, {
+                    ...plain,
+                    kind: v,
+                    required: rule.required,
+                    units: rule.units,
+                });
+            }
+        },
+        [update, name, rule],
+    );
+    const units = React.useCallback((v: string[]) => patch({ units: v }), [patch]);
+    const options = React.useCallback((v: string[]) => patch({ options: v }), [patch]);
+    const initial = React.useCallback((_: string, v: string) => patch({ initial: v }), [patch]);
+    const required = React.useCallback(
+        (e: React.ChangeEvent<HTMLInputElement>) => patch({ required: e.currentTarget.checked }),
+        [patch],
+    );
+    const min = React.useCallback((v: number | string) => patch({ min: String(v) }), [patch]);
+    const max = React.useCallback((v: number | string) => patch({ max: String(v) }), [patch]);
+    const error = issue(rule, rule.initial, t, true);
+    return (
+        <Accordion.Item value={name}>
+            <Accordion.Control>
+                <Group justify="space-between">
+                    <b>{name}</b>
+                    <Text size="sm" c={error ? "red" : "dimmed"}>
+                        {t(...kinds[rule.kind])}
+                        {rule.required ? " *" : ""} {rule.units.join(" / ")}
+                    </Text>
+                </Group>
+            </Accordion.Control>
+            <Accordion.Panel>
+                <Stack>
+                    <SimpleGrid cols={2}>
+                        <Select
+                            label={t("Field type", "Тип поля", "Тип поля")}
+                            value={rule.kind}
+                            data={types}
+                            allowDeselect={false}
+                            onChange={type}
+                        />
+                        <TagsInput
+                            label={t(
+                                "Units · first is the default",
+                                "Единицы · первая по умолчанию",
+                                "Одиниці · перша за замовчуванням",
+                            )}
+                            value={rule.units}
+                            onChange={units}
+                        />
+                    </SimpleGrid>
+                    {(rule.kind === "radio" || rule.kind === "checkbox") && (
+                        <TagsInput
+                            label={t("Choices", "Варианты", "Варіанти")}
+                            value={rule.options}
+                            onChange={options}
+                        />
+                    )}
+                    {rule.kind === "number" && (
+                        <SimpleGrid cols={2}>
+                            <NumberInput
+                                hideControls
+                                label={t("Minimum", "Минимум", "Мінімум")}
+                                value={rule.min}
+                                onChange={min}
+                            />
+                            <NumberInput
+                                hideControls
+                                label={t("Maximum", "Максимум", "Максимум")}
+                                value={rule.max}
+                                onChange={max}
+                            />
+                        </SimpleGrid>
+                    )}
+                    <Value
+                        t={t}
+                        name={name}
+                        rule={rule}
+                        value={rule.initial}
+                        change={initial}
+                        submitted
+                        definition
+                    />
+                    <Switch
+                        label={t("Required", "Обязательное поле", "Обов’язкове поле")}
+                        checked={rule.required}
+                        onChange={required}
+                    />
+                </Stack>
+            </Accordion.Panel>
+        </Accordion.Item>
+    );
+}
+export function Definitions({
+    t,
+    names,
+    rules,
+    update,
+}: {
+    t: Translate;
+    names: string[];
+    rules: Rules;
+    update: Config["update"];
+}) {
+    return (
+        <Accordion variant="separated">
+            {names.map((name) => (
+                <Configure
+                    key={name}
+                    t={t}
+                    name={name}
+                    rule={fieldRule(rules, name)}
+                    update={update}
+                />
+            ))}
+        </Accordion>
+    );
+}

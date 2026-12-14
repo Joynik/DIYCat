@@ -53,6 +53,8 @@ pub struct Entry {
     pub lines: Vec<Line>,
     #[serde(default)]
     pub fields: Vec<String>,
+    #[serde(default)]
+    pub rules: super::specs::Rules,
 }
 
 pub(super) fn install(db: &Connection) -> Result<()> {
@@ -78,7 +80,7 @@ pub(super) fn balances(db: &Connection) -> Result<BTreeMap<i64, i64>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
-fn categories(db: &Connection) -> Result<BTreeMap<i64, Entry>> {
+pub(super) fn categories(db: &Connection) -> Result<BTreeMap<i64, Entry>> {
     let mut q = db.prepare("SELECT document FROM entries WHERE kind='category'")?;
     let mut rows = BTreeMap::new();
     for row in q.query_map([], |r| r.get::<_, String>(0))? {
@@ -87,7 +89,10 @@ fn categories(db: &Connection) -> Result<BTreeMap<i64, Entry>> {
     }
     Ok(rows)
 }
-fn inherited(rows: &BTreeMap<i64, Entry>, row: &Entry) -> Result<Vec<String>> {
+pub(super) fn lineage<'a>(
+    rows: &'a BTreeMap<i64, Entry>,
+    row: &'a Entry,
+) -> Result<Vec<&'a Entry>> {
     let mut path = vec![row];
     let mut seen = BTreeSet::from([row.id]);
     let mut next = row.parent;
@@ -99,10 +104,13 @@ fn inherited(rows: &BTreeMap<i64, Entry>, row: &Entry) -> Result<Vec<String>> {
         path.push(parent);
         next = parent.parent;
     }
+    path.reverse();
+    Ok(path)
+}
+fn inherited(rows: &BTreeMap<i64, Entry>, row: &Entry) -> Result<Vec<String>> {
     let mut keys = BTreeSet::new();
-    Ok(path
+    Ok(lineage(rows, row)?
         .into_iter()
-        .rev()
         .flat_map(|e| e.fields.iter())
         .filter(|k| keys.insert(*k))
         .cloned()
@@ -180,7 +188,8 @@ impl Library {
             }) {
                 return Err("Category already exists".into());
             }
-            inherited(&rows, &entry)?;
+            super::specs::validate_entry(&entry)?;
+            lineage(&rows, &entry)?;
             if entry.revision > 0
                 && tx.query_row(
                     "SELECT json_extract(document,'$.name')<>? FROM entries WHERE id=?",
@@ -191,8 +200,14 @@ impl Library {
                 return Err("Category names are permanent".into());
             }
         }
+        let previous = (entry.kind == Category)
+            .then(|| super::specs::schema(&tx))
+            .transpose()?;
         entry.revision += 1;
         tx.execute("INSERT INTO entries VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,document=excluded.document",params![entry.id,entry.revision,kind,serde_json::to_string(&entry)?])?;
+        if let Some(previous) = previous {
+            super::specs::check_existing(&tx, &previous)?;
+        }
         tx.execute("DELETE FROM positions WHERE entry_id=?", [entry.id])?;
         let mut seen = BTreeSet::new();
         for line in &entry.lines {

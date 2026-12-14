@@ -104,3 +104,14 @@ processes remaining links inside a write transaction.
 If a card or its history references the image, the file stays in `images/`. Otherwise, the core
 removes the image only after confirming that both links point to the same file. It leaves unrelated
 photos alone.
+
+### Category specifications
+
+Category documents store field order in `fields` and definitions in `rules`. Missing definitions
+resolve to optional short text. Cards store string values and a separate `units` map. Both maps use
+field names as keys. Existing documents require no rewrite.
+
+The Rust core resolves ancestors from the root and takes the first definition of each name. It
+applies defaults to absent keys and validates the result in previews and saves. Category edits
+recheck stored values in affected categories inside the same SQLite transaction. A conflict rolls
+back the edit without rewriting cards or their history.

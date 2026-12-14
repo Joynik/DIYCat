@@ -26,6 +26,8 @@ import {
     sections,
     total,
 } from "./ledger";
+import { Definitions } from "./Specifications";
+import { fieldRule, issue, type Rule } from "./specs";
 import { desktop } from "./storage";
 import { Photo, Tool, type Translate, translate } from "./ui";
 
@@ -217,6 +219,16 @@ function EntryForm({
         initialValues: initial,
         validate: {
             name: (v) => (v.trim() ? null : required),
+            fields: (names, data) => {
+                for (const key of names) {
+                    const rule = fieldRule(data.rules, key);
+                    const error = issue(rule, rule.initial, t, true);
+                    if (error) {
+                        return key + " · " + error;
+                    }
+                }
+                return null;
+            },
             project: (v) => (expense && !v ? required : null),
             lines: (rows) =>
                 ((purchase || expense) && !rows.length) ||
@@ -230,6 +242,10 @@ function EntryForm({
         },
     });
     const { getInputProps: props, values: v, setFieldValue } = form;
+    const updateRule = React.useCallback(
+        (name: string, rule: Rule) => setFieldValue("rules", (prev) => ({ ...prev, [name]: rule })),
+        [setFieldValue],
+    );
     const add = React.useCallback(
         (value: string | null) => {
             if (value !== null) {
@@ -304,7 +320,10 @@ function EntryForm({
     return (
         <form
             onSubmit={form.onSubmit(async (data) => {
-                if (await save(data)) {
+                const rules = Object.fromEntries(
+                    data.fields.map((key) => [key, fieldRule(data.rules, key)]),
+                );
+                if (await save({ ...data, rules })) {
                     done();
                 }
             })}
@@ -398,6 +417,9 @@ function EntryForm({
                         )}
                         {...props("fields")}
                     />
+                )}
+                {category && v.fields.length > 0 && (
+                    <Definitions t={t} names={v.fields} rules={v.rules} update={updateRule} />
                 )}
                 {(project || expense || purchase) && (
                     <>
