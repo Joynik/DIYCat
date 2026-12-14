@@ -736,3 +736,6 @@ dd {
 .recordActions[data-edge="inside"] {
     outline: 2px solid var(--mantine-color-brand-6);
 }
+.mediaName {
+    overflow-wrap: anywhere;
+}

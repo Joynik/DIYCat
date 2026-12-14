@@ -776,7 +776,7 @@ function App({
                         title={settingsTitle}
                         t={t}
                         path={path}
-                        connected={!!connected}
+                        connected={connected}
                         actions={actions}
                         entries={entries}
                         save={saveEntry}

@@ -2,6 +2,8 @@
 pub mod archive;
 pub mod exchange;
 mod ledger;
+mod media;
+pub use media::MediaReport;
 pub mod specs;
 pub use ledger::{Entry, Kind, Line};
 mod photos;

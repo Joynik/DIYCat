@@ -28,6 +28,7 @@ import {
     type StatusKind,
     statusOptions,
 } from "./ledger";
+import { MediaCheck } from "./MediaCheck";
 import { desktop, type Preferences } from "./storage";
 import { status, type Translate, translate } from "./ui";
 const colors = ["#ffad0a", "#3483fa", "#de4238", "#ffdb22", "#865de1", "#16a481"];
@@ -343,7 +344,7 @@ export function PreferencesPage({
 }: Options & {
     title: string;
     path: string;
-    connected: boolean;
+    connected: string;
     actions: React.ReactNode;
     locked: boolean;
     language: React.ReactNode;
@@ -375,6 +376,9 @@ export function PreferencesPage({
                                 )}
                         </p>
                         {desktop && actions}
+                        {desktop && connected && (
+                            <MediaCheck key={connected} uuid={connected} t={t} locked={locked} />
+                        )}
                     </Stack>
                 </section>
                 <section>
@@ -390,7 +394,7 @@ export function PreferencesPage({
                         {t("Backups", "Резервные копии", "Резервні копії")}
                     </h2>
                     {desktop ? (
-                        <Backup t={t} disabled={locked} connected={connected} />
+                        <Backup t={t} disabled={locked} connected={!!connected} />
                     ) : (
                         <p>
                             {t(

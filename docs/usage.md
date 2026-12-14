@@ -213,6 +213,13 @@ its card and use the trash button in **Quick view**. Check the name and ID befor
 Deletion has no undo. Restore a backup into a separate folder if you need an earlier copy. If
 another edit changes the record or the affected stock, review the latest values and try again.
 
+## Check photos (after 0.3.0)
+
+Open **Settings → Library → Check photos**. DIYCat checks WebP files used by component cards, their
+history and projects. Restore missing or damaged files before cleanup. Review the list of unused
+files and confirm deletion only if you no longer need them. DIYCat checks the list again before
+deleting files. It skips unrelated files and symbolic links.
+
 ## Back up and move a library
 
 1. Open **Settings** (**Appearance** in 0.2.0) and click **Choose folder · Google Drive**. Select a

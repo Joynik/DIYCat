@@ -158,6 +158,24 @@ async fn choose_library(
 }
 
 #[tauri::command]
+async fn inspect_media(
+    app: tauri::AppHandle,
+    uuid: String,
+    confirmed: Option<Vec<String>>,
+) -> std::result::Result<diycat_core::MediaReport, String> {
+    background("inspect_media", move || {
+        let file = config(&app)?;
+        let _guard = backup::lock(&file)?;
+        let (_, mut library) = current(&file)?.ok_or("Library unavailable")?;
+        if library.uuid()? != uuid {
+            return Err("Library changed".into());
+        }
+        library.inspect_media(confirmed.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
 async fn move_category(
     app: tauri::AppHandle,
     uuid: String,
@@ -292,6 +310,7 @@ fn main() {
             save_entry,
             remove_record,
             reorder_notes,
+            inspect_media,
             move_category,
             save_component
         ])
