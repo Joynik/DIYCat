@@ -45,6 +45,7 @@ import { Exchange } from "./Exchange";
 import {
     applyMovement,
     categoryLabel,
+    type CategoryMove,
     categoryPaths,
     type Entry,
     localFields,
@@ -378,6 +379,42 @@ function App({
         },
         [connected, parts, q, filters, fav, reset, paths],
     );
+    const moveCategory = React.useCallback(
+        async (move: CategoryMove) => {
+            if (busy) {
+                return;
+            }
+            if (!connected) {
+                setEntries((old) =>
+                    old.map((row) => {
+                        const rank = move.siblings.indexOf(row.id);
+                        return rank < 0
+                            ? row
+                            : { ...row, parent: move.parent, categoryOrder: rank + 1 };
+                    }),
+                );
+                return;
+            }
+            setBusy(true);
+            try {
+                refreshCatalog(
+                    await invoke<Library>("move_category", {
+                        uuid: connected,
+                        ...move,
+                    }),
+                );
+            } catch (reason) {
+                fail(String(reason));
+                const latest = await openLibrary().catch(() => null);
+                if (latest?.uuid === connected && latest.path === path) {
+                    refreshCatalog(latest);
+                }
+            } finally {
+                setBusy(false);
+            }
+        },
+        [busy, connected, path, refreshCatalog],
+    );
     const reorderNotes = React.useCallback(
         async (notes: Entry[]) => {
             if (busy) {
@@ -686,6 +723,7 @@ function App({
                     />
                 ) : page !== 1 ? (
                     <Workspace
+                        moveCategory={moveCategory}
                         reorderNotes={reorderNotes}
                         askRemoval={askRemoval}
                         key={page + "-" + generation}

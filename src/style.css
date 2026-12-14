@@ -719,15 +719,20 @@ dd {
     min-width: 0;
 }
 
-.noteHandle {
+.dragHandle {
     cursor: grab;
     color: var(--muted);
     padding-block: var(--mantine-spacing-xs);
     user-select: none;
 }
+.recordActions[data-edge="before"],
 .recordActions[data-edge="top"] {
     box-shadow: 0 -2px var(--mantine-color-brand-6);
 }
+.recordActions[data-edge="after"],
 .recordActions[data-edge="bottom"] {
     box-shadow: 0 2px var(--mantine-color-brand-6);
+}
+.recordActions[data-edge="inside"] {
+    outline: 2px solid var(--mantine-color-brand-6);
 }

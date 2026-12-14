@@ -432,6 +432,25 @@ mod tests {
         saved.units.insert("Voltage".into(), "mV".into());
         saved.values.insert("Voltage".into(), "3300".into());
         lib.save(saved)?;
+        let other=lib.save_entry(serde_json::from_value(json!({"id":-1,"revision":0,"name":"C","kind":"category","fields":["Voltage"],"rules":{"Voltage":{"kind":"number","units":["V"]}}}))?)?;
+        let entries = lib.entries()?;
+        let child = entries.iter().find(|row| row.name == "B").unwrap();
+        let revisions = entries
+            .iter()
+            .map(|row| (row.id, row.revision))
+            .collect::<Vec<_>>();
+        assert!(
+            lib.move_category(child.id, Some(other.id), &[child.id], &revisions)
+                .is_err()
+        );
+        assert_eq!(
+            lib.entries()?
+                .iter()
+                .find(|row| row.id == child.id)
+                .unwrap()
+                .parent,
+            Some(parent.id)
+        );
         let mut incompatible = parent.clone();
         incompatible.rules.get_mut("Voltage").unwrap().units = vec!["V".into()];
         assert!(lib.save_entry(incompatible).is_err());

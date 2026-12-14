@@ -11,6 +11,7 @@ import {
     journalRows,
     localFields,
     moveNote,
+    planCategoryMove,
     total,
 } from "../src/ledger";
 test("an edited purchase replaces its previous effect", () => {
@@ -165,4 +166,26 @@ test("category filters preserve tree order and match names only", () => {
         activity: "inactive",
     });
     expect(result.visible).toEqual([first, second]);
+});
+
+const category = (id: number, name: string, parent: number | null, categoryOrder: number) => ({
+    ...emptyEntry("category"),
+    id,
+    name,
+    parent,
+    categoryOrder,
+});
+test("category moves use all siblings and never target descendants", () => {
+    const rows = [
+        category(1, "A", null, 2),
+        category(2, "B", null, 1),
+        category(3, "Leaf", 1, 0),
+        category(4, "Other", 2, 0),
+    ];
+    expect(Array.from(categoryPaths(rows).keys())).toEqual(["B", "Other", "A", "Leaf"]);
+    expect(planCategoryMove(rows, 1, 3, "inside")).toBeNull();
+    expect(planCategoryMove(rows, 3, 1, "before")?.siblings).toEqual([2, 3, 1]);
+    expect(planCategoryMove(rows, 3, 4, "after")?.parent).toBe(2);
+    expect(planCategoryMove(rows, 1, 2, "inside")?.siblings).toEqual([4, 1]);
+    expect(planCategoryMove(rows, 4, null, "inside")?.siblings).toEqual([2, 1, 4]);
 });

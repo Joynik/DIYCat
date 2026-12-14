@@ -4,6 +4,7 @@
 
 ### Added
 
+- Move whole category branches by dragging or choosing a destination across pages.
 - Search category names and manage activity independently for projects and categories.
 - Reorder notes by dragging or using the move buttons. Each library remembers its order.
 - Undo an expense and return its recorded quantities to stock after reviewing the balances.

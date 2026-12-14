@@ -234,6 +234,16 @@ Copy `diycat.toml` to back up the settings. Quit DIYCat before restoring it. Bac
 and photos together using the library backup feature. If the path changes after restoration, open
 the existing library in its new folder.
 
+## Move a category (after 0.3.0)
+
+Drag the handle beside a category onto the top or bottom edge of another row to insert it before or
+after that category. Drop in the middle to make it the last child. The outline marks nesting.
+
+For keyboard access or a destination on another page, choose **Move category**. Search the full
+tree, choose **Before**, **Inside** or **After**, and select **Move**. Choose **Top level** to
+append a branch at the root. Children stay with the branch. DIYCat rejects cycles, stale trees and
+incompatible inherited rules. Unranked siblings follow manually ranked ones alphabetically.
+
 ## Organize subcategories
 
 **Available since 0.2.0.** Create a top-level category in **Categories**. Add a second category and

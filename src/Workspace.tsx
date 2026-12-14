@@ -19,10 +19,12 @@ import { Copy, Plus, Trash2 } from "lucide-react";
 import * as React from "react";
 
 import { categories, fields, type Part } from "./catalog";
+import { CategoryRow } from "./CategoryRow";
 import { Gallery } from "./Gallery";
 import { useJournal } from "./Journal";
 import {
     categoryLabel,
+    type CategoryMove,
     categoryPaths,
     copyPosition,
     emptyEntry,
@@ -48,6 +50,7 @@ import { Photo, Picture, status, Tool, type Translate, translate } from "./ui";
 const addIcon = <Plus size={16} />;
 const currencies = ["UAH", "USD", "EUR", "CNY"];
 type Props = {
+    moveCategory: (move: CategoryMove) => void;
     reorderNotes: (notes: Entry[]) => void;
     askRemoval: AskRemoval;
     demoMode: boolean;
@@ -564,6 +567,7 @@ function EntryForm({
 }
 
 export function Workspace({
+    moveCategory,
     reorderNotes,
     askRemoval,
     demoMode,
@@ -624,14 +628,10 @@ export function Workspace({
     );
     const paths = React.useMemo(() => categoryPaths(entries), [entries]);
     const rows = React.useMemo(() => {
-        const selected = entries.filter((e) => e.kind === kind);
-        if (kind === "category") {
-            selected.sort((a, b) =>
-                (categoryLabel(paths.get(a.name)) ?? a.name).localeCompare(
-                    categoryLabel(paths.get(b.name)) ?? b.name,
-                ),
-            );
-        }
+        const selected =
+            kind === "category"
+                ? Array.from(paths.values(), (path) => path[path.length - 1])
+                : entries.filter((e) => e.kind === kind);
         if (demoMode && kind === "category") {
             const samples = categories.map((c, i) => ({
                 ...emptyEntry("category"),
@@ -816,6 +816,20 @@ export function Workspace({
                                         )}
                                     </>
                                 );
+                                if (e.kind === "category") {
+                                    return (
+                                        <CategoryRow
+                                            key={e.id}
+                                            entry={e}
+                                            paths={paths}
+                                            entries={entries}
+                                            save={moveCategory}
+                                            t={t}
+                                        >
+                                            {content}
+                                        </CategoryRow>
+                                    );
+                                }
                                 return e.kind === "note" ? (
                                     <NoteRow
                                         key={e.id}

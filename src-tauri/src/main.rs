@@ -158,6 +158,28 @@ async fn choose_library(
 }
 
 #[tauri::command]
+async fn move_category(
+    app: tauri::AppHandle,
+    uuid: String,
+    source: i64,
+    parent: Option<i64>,
+    siblings: Vec<i64>,
+    revisions: Vec<(i64, i64)>,
+) -> std::result::Result<Value, String> {
+    background("move_category", move || {
+        let file = config(&app)?;
+        let _guard = backup::lock(&file)?;
+        let (root, mut library) = current(&file)?.ok_or("Library unavailable")?;
+        if library.uuid()? != uuid {
+            return Err("Library changed".into());
+        }
+        library.move_category(source, parent, &siblings, &revisions)?;
+        snapshot(&root, &library)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn reorder_notes(
     app: tauri::AppHandle,
     uuid: String,
@@ -270,6 +292,7 @@ fn main() {
             save_entry,
             remove_record,
             reorder_notes,
+            move_category,
             save_component
         ])
         .build(tauri::generate_context!())

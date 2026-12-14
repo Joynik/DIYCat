@@ -42,6 +42,8 @@ pub struct Entry {
     pub inactive: bool,
     #[serde(default)]
     pub note_order: i64,
+    #[serde(default)]
+    pub category_order: i64,
     pub kind: Kind,
     pub name: String,
     #[serde(default)]
@@ -143,6 +145,55 @@ impl Library {
         q.query_map([], |r| r.get::<_, String>(0))?
             .map(|json| Ok(serde_json::from_str(&json?)?))
             .collect()
+    }
+    /// Only the source changes parent. The destination must include every sibling exactly once.
+    pub fn move_category(
+        &mut self,
+        source: i64,
+        parent: Option<i64>,
+        siblings: &[i64],
+        revisions: &[(i64, i64)],
+    ) -> Result<()> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut rows = categories(&tx)?;
+        let stale = "Category tree changed. Review the current tree and try again.";
+        if rows.len() != revisions.len()
+            || rows
+                .iter()
+                .map(|(&id, row)| (id, row.revision))
+                .collect::<BTreeMap<_, _>>()
+                != revisions.iter().copied().collect()
+        {
+            return Err(stale.into());
+        }
+        let moved = rows.get_mut(&source).ok_or(stale)?;
+        let reparent = moved.parent != parent;
+        moved.parent = parent;
+        lineage(&rows, &rows[&source])?;
+        let expected = rows
+            .values()
+            .filter(|e| e.parent == parent)
+            .map(|e| e.id)
+            .collect::<BTreeSet<_>>();
+        if siblings.len() != expected.len() || expected != siblings.iter().copied().collect() {
+            return Err(stale.into());
+        }
+        let previous = reparent.then(|| super::specs::schema(&tx)).transpose()?;
+        for (rank, id) in (1_i64..).zip(siblings) {
+            let row = &rows[id];
+            if row.category_order != rank || (reparent && *id == source) {
+                tx.execute("UPDATE entries SET revision=revision+1,
+                 document=json_set(document,'$.parent',?1,'$.categoryOrder',?2,'$.revision',revision+1)
+                 WHERE id=?3",params![parent,rank,id])?;
+            }
+        }
+        if let Some(previous) = previous {
+            super::specs::check_existing(&tx, &previous)?;
+        }
+        tx.commit()?;
+        Ok(())
     }
     /// Each pair is a note ID and the revision reviewed by the user, in the requested order.
     pub fn reorder_notes(&mut self, notes: &[(i64, i64)]) -> Result<()> {
@@ -247,6 +298,10 @@ impl Library {
         };
         if entry.kind == Category {
             let rows = categories(tx)?;
+            entry.category_order = rows
+                .get(&entry.id)
+                .filter(|old| old.parent == entry.parent)
+                .map_or(0, |old| old.category_order);
             if rows.values().any(|other| {
                 other.id != entry.id && other.name.to_lowercase() == entry.name.to_lowercase()
             }) {
@@ -370,6 +425,38 @@ mod tests {
     use super::*;
     use crate::{Part, initialize};
 
+    #[test]
+    fn category_moves_are_atomic_and_keep_descendants_and_ranks() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut lib = Library::create(dir.path())?;
+        let create = |name: &str, parent: Option<i64>| -> Result<Entry> {
+            Ok(serde_json::from_value(
+                serde_json::json!({"id":-1,"revision":0,"kind":"category","name":name,"parent":parent}),
+            )?)
+        };
+        let a = lib.save_entry(create("A", None)?)?.id;
+        let b = lib.save_entry(create("B", None)?)?.id;
+        let c = lib.save_entry(create("C", Some(a))?)?.id;
+        let rev = [(a, 1), (b, 1), (c, 1)];
+        assert!(lib.move_category(a, Some(c), &[a], &rev).is_err());
+        assert!(lib.move_category(a, None, &[a, a], &rev).is_err());
+        assert!(lib.move_category(a, Some(999), &[a], &rev).is_err());
+        lib.move_category(a, Some(b), &[a], &rev)?;
+        assert!(lib.move_category(a, None, &[a, b], &rev).is_err());
+        let rows = categories(&lib.db)?;
+        assert_eq!(lineage(&rows, &rows[&c])?.len(), 3);
+        lib.move_category(a, None, &[b, a], &[(a, 2), (b, 1), (c, 1)])?;
+        drop(lib);
+        let mut lib = Library::open(dir.path())?;
+        let rows = categories(&lib.db)?;
+        assert_eq!(rows[&b].category_order, 1);
+        assert_eq!(rows[&a].parent, None);
+        assert_eq!(rows[&c].parent, Some(a));
+        let mut edit = rows[&a].clone();
+        edit.category_order = 0;
+        assert_eq!(lib.save_entry(edit)?.category_order, 2);
+        Ok(())
+    }
     #[test]
     fn note_order_survives_reopen_and_edits_and_rejects_stale_lists() -> Result<()> {
         let tmp = tempfile::tempdir()?;

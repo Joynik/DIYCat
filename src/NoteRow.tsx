@@ -71,7 +71,7 @@ export function NoteRow({
         >
             {rows.length > 1 && (
                 <span
-                    className="noteHandle"
+                    className="dragHandle"
                     draggable
                     onDragStart={start}
                     onDragEnd={leave}

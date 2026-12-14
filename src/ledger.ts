@@ -28,6 +28,7 @@ export function emptyEntry(kind: Kind) {
     return {
         kind,
         inactive: false,
+        categoryOrder: 0,
         id: -1,
         revision: 0,
         name: "",
@@ -99,7 +100,22 @@ export function categoryPaths(entries: Entry[]) {
         path.reverse();
         paths.set(row.name, path);
     }
-    return paths;
+    const branches = Array.from(paths.entries());
+    branches.sort(([, a], [, b]) => {
+        for (let i = 0; i < Math.min(a.length, b.length); i++) {
+            const x = a[i],
+                y = b[i];
+            if (x.id !== y.id) {
+                return (
+                    (x.categoryOrder || Infinity) - (y.categoryOrder || Infinity) ||
+                    x.name.localeCompare(y.name) ||
+                    x.id - y.id
+                );
+            }
+        }
+        return a.length - b.length;
+    });
+    return new Map(branches);
 }
 export function categoryLabel(path: Entry[] | undefined) {
     return path?.map((row) => row.name).join(" › ");
@@ -270,3 +286,34 @@ export function moveNote(rows: Entry[], id: number, gap: number) {
     next.splice(gap > source ? gap - 1 : gap, 0, rows[source]);
     return next;
 }
+
+export type Placement = "before" | "inside" | "after";
+export function planCategoryMove(
+    entries: Entry[],
+    source: number,
+    target: number | null,
+    placement: Placement,
+) {
+    const paths = Array.from(categoryPaths(entries).values());
+    const rows = paths.map((path) => path[path.length - 1]);
+    const moving = rows.find((row) => row.id === source);
+    const destination = paths.find((path) => path.at(-1)?.id === target);
+    if (
+        !moving ||
+        (target !== null && !destination) ||
+        destination?.some((row) => row.id === source)
+    ) {
+        return null;
+    }
+    const parent = placement === "inside" ? target : (destination?.at(-1)?.parent ?? null);
+    const siblings = rows
+        .filter((row) => (row.parent ?? null) === parent && row.id !== source)
+        .map((row) => row.id);
+    const at =
+        target === null || placement === "inside"
+            ? siblings.length
+            : siblings.indexOf(target) + Number(placement === "after");
+    siblings.splice(at, 0, source);
+    return { source, parent, siblings, revisions: rows.map((row) => [row.id, row.revision]) };
+}
+export type CategoryMove = NonNullable<ReturnType<typeof planCategoryMove>>;
