@@ -532,7 +532,22 @@ function App({
                 setEntries((old) =>
                     prior ? old.map((row) => (row.id === saved.id ? saved : row)) : [saved, ...old],
                 );
-                setParts(adjusted);
+                if (prior?.kind === "category" && prior.name !== saved.name) {
+                    setParts(
+                        adjusted.map((row) =>
+                            row.category === prior.name
+                                ? { ...row, category: saved.name, revision: row.revision + 1 }
+                                : row,
+                        ),
+                    );
+                    filter((old) =>
+                        old.map((value, i) =>
+                            i === 0 && value === prior.name ? saved.name : value,
+                        ),
+                    );
+                } else {
+                    setParts(adjusted);
+                }
                 return true;
             } catch (e) {
                 fail(String(e));
@@ -798,6 +813,7 @@ function App({
                 ) : draft ? (
                     <ScrollArea className="catalogScroll">
                         <Editor
+                            parts={parts}
                             entries={entries}
                             demoMode={!connected}
                             categories={choices[0]}
@@ -916,7 +932,7 @@ function App({
                                                     {tr(key)} · {n}
                                                 </small>
                                             ))}
-                                            <Button variant="subtle" onClick={reset}>
+                                            <Button variant="default" onClick={reset}>
                                                 {t(
                                                     "Clear filters",
                                                     "Сбросить фильтры",

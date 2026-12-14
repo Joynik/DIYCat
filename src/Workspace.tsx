@@ -44,6 +44,7 @@ import { EmptyPanel } from "./Preferences";
 import { PurchaseItems } from "./PurchaseItems";
 import { References } from "./References";
 import { type AskRemoval, RemoveButton } from "./RemovalDialog";
+import { SlugField } from "./SlugField";
 import { Definitions } from "./Specifications";
 import { fieldRule, issue, normalizeValue, type Rule } from "./specs";
 import { desktop } from "./storage";
@@ -285,6 +286,11 @@ function EntryForm({
         },
     });
     const { getInputProps: props, values: v, setFieldValue } = form;
+    const peers = React.useMemo(() => entries.filter((row) => row.kind === kind), [entries, kind]);
+    const setSlug = React.useCallback(
+        (value: string) => setFieldValue("slug", value),
+        [setFieldValue],
+    );
     const setPhotos = React.useCallback(
         (photos: string[]) => setFieldValue("photos", photos),
         [setFieldValue],
@@ -430,9 +436,11 @@ function EntryForm({
                     <TextInput
                         label={t("Name", "Название", "Назва")}
                         withAsterisk
-                        readOnly={category && initial.id > 0}
                         {...props("name")}
                     />
+                    {(project || category) && (
+                        <SlugField row={v} records={peers} change={setSlug} t={t} />
+                    )}
                     {category && parents.length > 0 && (
                         <Select
                             searchable

@@ -28,6 +28,7 @@ export function emptyEntry(kind: Kind) {
     return {
         kind,
         inactive: false,
+        slug: "",
         categoryOrder: 0,
         id: -1,
         revision: 0,

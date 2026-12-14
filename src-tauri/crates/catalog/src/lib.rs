@@ -15,6 +15,31 @@ use std::{
     path::{Path, PathBuf},
 };
 
+fn validate_slug(db: &Connection, slug: &str, id: i64, kind: &str) -> Result<()> {
+    if slug.is_empty() {
+        return Ok(());
+    }
+    if slug.len() > 180
+        || !slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        return Err("Invalid slug".into());
+    }
+    let uuid: String = db.query_row("SELECT uuid FROM library", [], |r| r.get(0))?;
+    if slug.starts_with(&format!("diycat-{uuid}-")) {
+        return Err("Reserved local identifier".into());
+    }
+    let duplicate = if kind == "component" {
+        db.query_row("SELECT EXISTS(SELECT 1 FROM components WHERE id<>?1 AND json_extract(document,'$.slug')=?2)",params![id,slug],|r|r.get::<_,bool>(0))?
+    } else {
+        db.query_row("SELECT EXISTS(SELECT 1 FROM entries WHERE id<>?1 AND kind=?3 AND json_extract(document,'$.slug')=?2)",params![id,slug,kind],|r|r.get::<_,bool>(0))?
+    };
+    if duplicate {
+        return Err("Slug already in use".into());
+    }
+    Ok(())
+}
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 const DB: &str = "catalog.sqlite3";
 const FOLDERS: [&str; 4] = ["images", "attachments", "datasheets", "thumbnails"];
@@ -219,6 +244,7 @@ impl Library {
     ) -> Result<Part> {
         let mut part = Self::validate(part)?;
 
+        validate_slug(tx, &part.slug, part.id, "component")?;
         specs::apply(tx, &mut part)?;
         if part.id == -1 && part.revision == 0 {
             part.id = crate::removal::next_component(tx)?;

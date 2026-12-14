@@ -278,6 +278,7 @@ impl Library {
             .as_str()
             .ok_or("Invalid kind")?
             .to_owned();
+        super::validate_slug(tx, &entry.slug, entry.id, &kind)?;
         if entry.id == -1 && entry.revision == 0 {
             entry.id = crate::removal::next_entry(tx)?;
         } else if !tx.query_row(
@@ -309,14 +310,17 @@ impl Library {
             }
             super::specs::validate_entry(&entry)?;
             lineage(&rows, &entry)?;
-            if entry.revision > 0
-                && tx.query_row(
-                    "SELECT json_extract(document,'$.name')<>? FROM entries WHERE id=?",
-                    params![entry.name, entry.id],
+            if let Some(old) = rows.get(&entry.id).filter(|old| old.name != entry.name) {
+                if tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM components WHERE category=?)",
+                    [&entry.name],
                     |r| r.get::<_, bool>(0),
-                )?
-            {
-                return Err("Category names are permanent".into());
+                )? {
+                    return Err("Another category already uses this name.".into());
+                }
+                tx.execute("UPDATE components SET category=?1, revision=revision+1,
+                    document=json_set(document,'$.category',?1,'$.revision',revision+1) WHERE category=?2",params![entry.name,old.name])?;
+                tx.execute("INSERT INTO changes(component_id,revision,document) SELECT id,revision,document FROM components WHERE category=?",[&entry.name])?;
             }
         }
         if entry.kind == Reference {
@@ -425,6 +429,45 @@ mod tests {
     use super::*;
     use crate::{Part, initialize};
 
+    #[test]
+    fn rename_updates_linked_cards_and_checks_slug_uniqueness() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut lib = Library::create(dir.path())?;
+        let mut a = lib.save_entry(serde_json::from_value(
+            serde_json::json!({"id":-1,"revision":0,"kind":"category","name":"Old","slug":"old"}),
+        )?)?;
+        let card = lib.save(Part {
+            id: -1,
+            name: "Sensor".into(),
+            category: a.name.clone(),
+            slug: "sensor".into(),
+            ..Default::default()
+        })?;
+        assert!(
+            lib.save_entry(Entry {
+                id: -1,
+                revision: 0,
+                name: "Other".into(),
+                ..a.clone()
+            })
+            .is_err()
+        );
+        assert!(
+            lib.save(Part {
+                id: -1,
+                revision: 0,
+                name: "Second".into(),
+                ..card.clone()
+            })
+            .is_err()
+        );
+        a.name = "New".into();
+        lib.save_entry(a)?;
+        assert_eq!(lib.cards()?[0].category, "New");
+        assert_eq!(lib.cards()?[0].revision, 2);
+        assert!(lib.save(card).is_err());
+        Ok(())
+    }
     #[test]
     fn category_moves_are_atomic_and_keep_descendants_and_ranks() -> Result<()> {
         let dir = tempfile::tempdir()?;

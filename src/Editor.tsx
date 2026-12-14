@@ -19,6 +19,7 @@ import { useState } from "react";
 import { bins, type Part } from "./catalog";
 import { Gallery } from "./Gallery";
 import { type Entry, reference, statusOptions } from "./ledger";
+import { SlugField } from "./SlugField";
 import { Specification } from "./Specifications";
 import { defaults, fieldRule, issue, normalizeValue, type Rules } from "./specs";
 import { type Translate, translate } from "./ui";
@@ -27,6 +28,7 @@ const dimensions = ["width", "length", "height"] as const;
 const ports = ["I²C", "USB", "SPI", "UART", "GPIO", "PWM"];
 
 export function Editor({
+    parts,
     entries,
     demoMode,
     part,
@@ -37,6 +39,7 @@ export function Editor({
     save,
     cancel,
 }: {
+    parts: Part[];
     entries: Entry[];
     demoMode: boolean;
     part: Part;
@@ -61,6 +64,10 @@ export function Editor({
     const p = form.values;
     const { setFieldValue, setValues } = form;
     const props = form.getInputProps;
+    const setSlug = React.useCallback(
+        (value: string) => setFieldValue("slug", value),
+        [setFieldValue],
+    );
     const setPhotos = React.useCallback(
         (photos: string[]) => setFieldValue("photos", photos),
         [setFieldValue],
@@ -195,6 +202,7 @@ export function Editor({
                                     label={t("Name", "Название", "Назва")}
                                     {...props("name")}
                                 />
+                                <SlugField row={p} records={parts} change={setSlug} t={t} />
                                 <TextInput
                                     label={t("Full name", "Полное название", "Повна назва")}
                                     {...props("full")}

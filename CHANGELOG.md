@@ -4,6 +4,7 @@
 
 ### Added
 
+- Rename categories with linked cards and edit or generate slugs in the desktop editors.
 - Review recent orders, sort components, see filtered counts and choose list page sizes.
 - Fill expenses from project composition and protect linked projects and categories during deletion.
 - Move whole category branches by dragging or choosing a destination across pages.

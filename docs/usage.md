@@ -9,9 +9,9 @@ DIYCat reopens the selected library at startup. If the drive is disconnected, re
 the existing library again.
 
 A new library starts empty. Open **Categories**, click **Add** and enter a name. Press Enter after
-each specification name. Choose the name carefully because you cannot rename a saved category.
-DIYCat stores categories and fields in the local database and includes them in backups. It never
-uploads your catalog to GitHub.
+each specification name. After 0.3.0 you can rename a category in its editor. Linked cards follow
+the new name. DIYCat stores categories and fields in the local database and includes them in
+backups. It never uploads your catalog to GitHub.
 
 Choose **Explore demo** to try nine sample components. Demo edits disappear when you quit or connect
 a library.
@@ -322,6 +322,13 @@ change their order. Remove a photo with its remove button. Save the project to a
 Removing a photo detaches it from the project. The library retains the image file because other
 records or revisions can share it. Library backups include project photos and reference lists.
 
+## Edit a slug (after 0.3.0)
+
+A slug identifies a component or category in CSV. Projects can have their own slugs too. Leave it
+blank for an automatic ID or enter up to 180 ASCII letters, digits, underscores and hyphens. Choose
+**Generate slug** to suggest a unique value from the name. Check the result before saving. Export
+fresh CSV files after changing a slug. Earlier exports may no longer match the record.
+
 ## CSV exchange (after 0.2.0)
 
 Open a local library and select **CSV exchange** in the sidebar. Choose **Categories**,
@@ -352,7 +359,7 @@ favorites and images stay local. Use a library backup to preserve them.
 - **Categories** requires `name`. Place parents before children. Use `parent_slug` to link them.
   Legacy exports contain no field definitions. Configure these in the category editor before
   importing components. New exports include `fields` and `rules` for creating categories. Edit
-  existing definitions in the app. Saved category names are permanent.
+  existing definitions in the app. Rename saved categories in the editor.
 - **Components** requires `name` and `category_slug`. Use `spec:Voltage` and `spec_unit:Voltage` for
   a field named Voltage. Use `sign_before:Voltage` and `sign_after:Voltage` for its signs. Use JSON
   arrays or semicolon-separated choices for multiple selections. Empty specification cells in bulk

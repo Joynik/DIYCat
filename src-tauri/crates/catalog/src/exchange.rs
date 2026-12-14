@@ -504,6 +504,9 @@ impl Library {
                             json!({"kind":"category","name":name,"slug":slug,"id":-1,"revision":0}),
                         )?,
                     };
+                    if old.is_some() && c.name != name {
+                        return Err("Rename categories in the editor first".into());
+                    }
                     c.name = name.into();
                     if let Some(s) = r.get("is_active") {
                         c.inactive = !active(s)?;
