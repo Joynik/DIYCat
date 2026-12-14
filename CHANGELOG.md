@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+## 0.2.0 — 2026-12-14
+
 ### Added
 
+- Duplicate a component as a draft without photos, stock or history.
+- Reorder gallery photos by dragging thumbnails or using the arrow buttons.
+- Record power requirements, compatibility notes and store links on component cards.
 - Organize local categories in a tree and inherit parent fields in the editor and CLI.
 
 ### Fixed
