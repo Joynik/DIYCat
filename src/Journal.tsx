@@ -1,8 +1,15 @@
-import { Button, Group, Pagination, Select, Stack } from "@mantine/core";
+import { Button, Group, Pagination, Select, Stack, TextInput } from "@mantine/core";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import * as React from "react";
 
-import { type Entry, journalDefaults, journalRows } from "./ledger";
+import {
+    type Entry,
+    journalDefaults,
+    journalRows,
+    type Kind,
+    reference,
+    statusOptions,
+} from "./ledger";
 import { status, Tool, type Translate } from "./ui";
 
 const unique = (values: string[]) => {
@@ -13,22 +20,28 @@ const unique = (values: string[]) => {
 export function useJournal(
     entries: Entry[],
     rows: Entry[],
-    purchase: boolean,
+    kind: Kind,
     t: Translate,
     active: boolean,
 ) {
-    const [q, set] = React.useState(() => journalDefaults(purchase));
+    const purchase = kind === "purchase",
+        listing = kind === "project";
+    const [q, set] = React.useState(() => journalDefaults(kind));
     const projects = React.useMemo(
         () => new Map(entries.filter((e) => e.kind === "project").map((e) => [e.id, e.name])),
         [entries],
     );
-    const reset = React.useCallback(() => set(journalDefaults(purchase)), [purchase]);
+    const reset = React.useCallback(() => set(journalDefaults(kind)), [kind]);
     const change = React.useMemo(() => {
-        function field(key: "store" | "stage" | "project" | "sort") {
+        function field(key: "group" | "stage" | "project" | "sort") {
             return (v: string | null) => set((old) => ({ ...old, [key]: v ?? "", page: 1 }));
         }
         return {
-            store: field("store"),
+            group: field("group"),
+            search: (event: React.ChangeEvent<HTMLInputElement>) => {
+                const search = event.currentTarget.value;
+                set((old) => ({ ...old, search, page: 1 }));
+            },
             stage: field("stage"),
             project: field("project"),
             sort: field("sort"),
@@ -36,7 +49,7 @@ export function useJournal(
             page: (page: number) => set((old) => ({ ...old, page })),
         };
     }, []);
-    const store = t("Store", "Магазин", "Магазин");
+    const group = listing ? t("Group", "Группа", "Група") : t("Store", "Магазин", "Магазин");
     const stage = t("Status", "Статус", "Статус");
     const project = t("Project", "Проект", "Проєкт");
     const positions = t("Items", "Позиции", "Позиції");
@@ -47,25 +60,36 @@ export function useJournal(
                     ? {
                           id: t("Order ID", "Номер закупки", "Номер закупівлі"),
                           number: t("Order number", "Номер заказа", "Номер замовлення"),
-                          store,
+                          group,
                           status: stage,
                       }
-                    : { project, notes: t("Notes", "Заметки", "Нотатки") }),
+                    : listing
+                      ? { name: t("Name", "Название", "Назва"), group, status: stage }
+                      : { project, notes: t("Notes", "Заметки", "Нотатки") }),
                 date: t("Date", "Дата", "Дата"),
                 positions,
             }).map(([value, label]) => ({ value, label })),
-        [purchase, t, store, stage, project, positions],
+        [purchase, listing, t, group, stage, project, positions],
     );
     const stages = React.useMemo(
         () =>
-            active && purchase
-                ? unique(rows.map((e) => e.status)).map((value) => ({
+            active && (purchase || listing)
+                ? unique([
+                      ...(listing ? statusOptions(entries, "projects") : []),
+                      ...rows.map((e) => e.status),
+                  ]).map((value) => ({
                       value,
                       label: status(value, t),
                   }))
                 : [],
-        [active, purchase, rows, t],
+        [active, purchase, listing, entries, rows, t],
     );
+    const groups = React.useMemo(() => {
+        const used = unique(rows.map((e) => e.group));
+        return listing
+            ? Array.from(new Set([...reference(entries, "groups"), ...used].filter(Boolean)))
+            : used;
+    }, [listing, entries, rows]);
     const projectOptions = React.useMemo(() => {
         const options = Array.from(projects, ([id, label]) => ({ value: String(id), label }));
         options.sort((a, b) => a.label.localeCompare(b.label));
@@ -78,16 +102,24 @@ export function useJournal(
 
     const controls = (
         <Stack>
+            {listing && (
+                <TextInput
+                    label={t("Search projects", "Поиск проектов", "Пошук проєктів")}
+                    placeholder={t("Name or notes", "Название или заметки", "Назва або нотатки")}
+                    value={q.search}
+                    onChange={change.search}
+                />
+            )}
             <Group grow>
-                {purchase ? (
+                {purchase || listing ? (
                     <>
                         <Select
                             searchable
                             clearable
-                            label={store}
-                            data={unique(rows.map((e) => e.group))}
-                            value={q.store || null}
-                            onChange={change.store}
+                            label={group}
+                            data={groups}
+                            value={q.group || null}
+                            onChange={change.group}
                         />
                         <Select
                             searchable
@@ -128,14 +160,16 @@ export function useJournal(
                 <b>
                     {purchase
                         ? t("Orders", "Заказы", "Замовлення")
-                        : t("Expenses", "Расходы", "Витрати")}{" "}
+                        : listing
+                          ? t("Projects", "Проекты", "Проєкти")
+                          : t("Expenses", "Расходы", "Витрати")}{" "}
                     · {result.total} / {rows.length} · {positions} · {result.positions}
                 </b>
                 <Button variant="default" onClick={reset}>
                     {t("Clear filters", "Сбросить фильтры", "Скинути фільтри")}
                 </Button>
             </Group>
-            {purchase && result.counts.size > 0 && (
+            {(purchase || listing) && result.counts.size > 0 && (
                 <Group>
                     {Array.from(result.counts, ([key, count]) => (
                         <small key={key}>

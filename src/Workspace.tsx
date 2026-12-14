@@ -617,9 +617,9 @@ export function Workspace({
     const journal = useJournal(
         entries,
         rows,
-        kind === "purchase",
+        kind,
         t,
-        !items && !draft && (kind === "purchase" || kind === "expense"),
+        !items && !draft && (kind === "purchase" || kind === "expense" || kind === "project"),
     );
     if (kind === "reference") {
         return (

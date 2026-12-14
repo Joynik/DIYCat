@@ -76,7 +76,7 @@ test("order totals count positions across pages and filters preserve source orde
         number: String(id),
         lines: [{ ...emptyLine, quantity: 8 }],
     }));
-    const q = { ...journalDefaults(true), store: "Shop", stage: "received", page: 2 };
+    const q = { ...journalDefaults("purchase"), group: "Shop", stage: "received", page: 2 };
     const result = journalRows(rows, new Map(), q);
     expect(result.positions).toBe(26);
     expect(result.counts.get("received")).toBe(26);
@@ -85,7 +85,7 @@ test("order totals count positions across pages and filters preserve source orde
         journalRows(rows, new Map(), { ...q, page: 1, sort: "number", desc: false }).visible[1].id,
     ).toBe(2);
     expect(rows[0].id).toBe(0);
-    expect(journalRows(rows, new Map(), { ...q, store: "Other" }).total).toBe(0);
+    expect(journalRows(rows, new Map(), { ...q, group: "Other" }).total).toBe(0);
 });
 test("expenses follow project IDs and sort by date then newest ID", () => {
     const rows = Array.from([1, 2, 3], (id) => ({
@@ -98,7 +98,7 @@ test("expenses follow project IDs and sort by date then newest ID", () => {
         [1, "B"],
         [2, "A"],
     ]);
-    const q = journalDefaults(false);
+    const q = journalDefaults("expense");
     expect(journalRows(rows, projects, q).visible.map((e) => e.id)).toEqual([2, 1, 3]);
     expect(
         journalRows(rows, projects, { ...q, project: "1", page: 5 }).visible.map((e) => e.id),
@@ -106,4 +106,24 @@ test("expenses follow project IDs and sort by date then newest ID", () => {
     expect(journalRows(rows, projects, { ...q, sort: "project" }).visible.map((e) => e.id)).toEqual(
         [3, 1, 2],
     );
+});
+
+test("project search combines name or notes with exact group and status before paging", () => {
+    const rows = Array.from({ length: 30 }, (_, id) => ({
+        ...emptyEntry("project"),
+        id,
+        name: "Board " + id,
+        notes: id % 2 ? "Плата" : "",
+        group: id === 1 ? "Lab B" : "Lab",
+        status: id === 3 ? "done" : "idea",
+    }));
+    const query = journalDefaults("project");
+    const find = (q: Partial<typeof query>) => journalRows(rows, new Map(), { ...query, ...q });
+    expect(find({ search: "  boARD  " }).visible[2].name).toBe("Board 2");
+    expect(find({ search: "BOARD", page: 2 }).visible.length).toBe(5);
+    const result = find({ search: "  ПЛАТА ", group: "Lab", stage: "idea" });
+    expect(result.total).toBe(13);
+    expect(result.counts.get("idea")).toBe(13);
+    expect(find({ search: "Lab" }).total).toBe(0);
+    expect(find({ search: "  ", group: "Lab B" }).total).toBe(1);
 });

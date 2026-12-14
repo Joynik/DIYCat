@@ -110,6 +110,16 @@ purchase, enter the rate you actually paid.
 Below the original total, DIYCat shows the equivalent at the NBU rates for the displayed date.
 Viewing this comparison preserves the recorded rate.
 
+## Find projects (after 0.3.0)
+
+Open **Projects** and enter part of a name or note in **Search projects**. Search ignores case and
+leading or trailing spaces. Combine the search with **Group** and **Status**. The group list
+includes both reference entries and names used on existing projects.
+
+Projects appear in name order by default. Use **Sort by** and the arrow to change the order. Counts
+cover all matching pages. Opening a project and returning to the list keeps your filters. Use
+**Clear filters** to restore the full list and default order.
+
 ## Filter orders and expenses (after 0.3.0)
 
 Open **Purchases** and select **Orders**. Combine **Store** and **Status** to narrow the list. Sort

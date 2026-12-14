@@ -167,13 +167,14 @@ export function copyPosition(lines: Line[], index: number) {
     return next;
 }
 
-export function journalDefaults(purchases: boolean) {
+export function journalDefaults(kind: Kind) {
     return {
-        store: "",
+        group: "",
+        search: "",
         stage: "",
         project: "",
-        sort: purchases ? "id" : "date",
-        desc: true,
+        sort: kind === "project" ? "name" : kind === "purchase" ? "id" : "date",
+        desc: kind !== "project",
         page: 1,
     };
 }
@@ -182,9 +183,13 @@ export function journalRows(
     projects: Map<number, string>,
     q: ReturnType<typeof journalDefaults>,
 ) {
+    const query = q.search.trim().toLowerCase();
     const filtered = rows.filter(
         (e) =>
-            (!q.store || e.group === q.store) &&
+            (!query ||
+                e.name.toLowerCase().includes(query) ||
+                e.notes.toLowerCase().includes(query)) &&
+            (!q.group || e.group === q.group) &&
             (!q.stage || e.status === q.stage) &&
             (!q.project || String(e.project) === q.project),
     );
@@ -194,7 +199,9 @@ export function journalRows(
                 return projects.get(e.project ?? -1) ?? "";
             case "positions":
                 return e.lines.length;
-            case "store":
+            case "name":
+                return e.name;
+            case "group":
                 return e.group;
             case "number":
                 return e.number;
