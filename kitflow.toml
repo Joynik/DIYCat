@@ -1,14 +1,14 @@
 schema = 1
 migrated_box_version = 1
-box_version = 17
+box_version = 20
 
 [selection]
 components = ["javascript", "typescript", "rust", "sqlite", "knip", "cargo-machete", "bun", "vite", "rumdl", "react", "tauri", "bun-tests", "rust-tests", "env-example", "agents"]
-excluded = ["AGENTS.md"]
+excluded = []
 
 [state]
 seeded_mise_keys = [["env", "DATABASE_BACKUP_FILE"], ["env", "DATABASE_EXECUTION_MODE"], ["env", "DATABASE_RESTORE_FILE"], ["env", "JAVASCRIPT_BUILD_SCRIPT"], ["env", "PROJECT_JAVASCRIPT_DIRECTORY"], ["env", "PROJECT_RUST_DIRECTORY"], ["env", "SQLITE_DATABASE_PATH"], ["env", "SQLITE_INIT_SQL"], ["env", "SQLITE_MODE"], ["env", "SQLITE_REMOTE_AUTH_TOKEN"], ["env", "SQLITE_REMOTE_URL"], ["env", "_", "file"], ["settings", "task", "quiet"], ["settings", "task", "run_auto_install"], ["task_config", "shell"], ["vars", "database_backup_file"], ["vars", "database_execution_mode"], ["vars", "database_restore_file"], ["vars", "javascript_build_script"], ["vars", "javascript_directory"], ["vars", "rust_directory"], ["vars", "sqlite_database_path"], ["vars", "sqlite_init_sql"], ["vars", "sqlite_mode"], ["vars", "sqlite_remote_auth_token"], ["vars", "sqlite_remote_url"]]
-excluded_paths = ["AGENTS.md"]
+excluded_paths = []
 
 [state.artifacts.readme]
 path = "README.md"
@@ -28,7 +28,7 @@ once = true
 path = ".gitignore"
 kind = "block"
 key = ""
-sha256 = "cdaebdcb213002cd8a010920ca188bf597a02f037aae75578eba183bad266fad"
+sha256 = "d2797c0bf502d6056285e16e359bed0a79c1d3a2d854e7a15fff05de723bcec7"
 once = false
 
 [state.artifacts.env-example]
@@ -84,14 +84,14 @@ once = false
 path = "STANDARDS.md"
 kind = "file"
 key = ""
-sha256 = "3d48c5a1a5ac072836259a6deee59dcbe2fea667daaae91cf430c717f4af3bfc"
+sha256 = "73e8a68001be22b1df55e1994e0f010135661b4738de1902cade10b6615a62f8"
 once = false
 
 [state.artifacts.tools]
 path = "TOOLS.md"
 kind = "file"
 key = ""
-sha256 = "d421eca3dc75c45363a5076c2e131c9679046d8ea164931854449beda66c96e3"
+sha256 = "9a6e19a2b2d7c0b181e9f22aee078e5dd04f89fbf210f630433d8f79b32fc986"
 once = false
 
 [state.artifacts."defaults.base"]
@@ -301,7 +301,7 @@ once = false
 path = "mise.toml"
 kind = "task"
 key = "db:prepare"
-sha256 = "34294a32003ffce38d95c74234af342b1c412a807a9c77b23dcadd0faf519303"
+sha256 = "c5ebdfa1ce06375d73b20a10beedca1330a6b55d1872398e23fcc9cbfdc69ec7"
 once = false
 
 [state.artifacts."task.db:backup"]
@@ -315,8 +315,28 @@ once = false
 path = "mise.toml"
 kind = "task"
 key = "db:restore"
-sha256 = "258dc65c42c3f46597f25cac05337a00ffb07a88bfe6ca6686bbe5a752204066"
+sha256 = "7ae59873431a06c9da6d13fa71f9462e8bfff5eee422660aee4d0d2b217d5043"
 once = false
 
+[state.artifacts.skills]
+path = "SKILLS.md"
+kind = "file"
+key = ""
+sha256 = "7de1f767e7be82b0cbbef1a241b9f22f340d186137a96ed43f861a2886414bb1"
+once = true
+
+[state.artifacts.test]
+path = "TEST.md"
+kind = "file"
+key = ""
+sha256 = "99ef632050c95d4940c1e75228e26670e1b7cca2a780fb104d455cbfdfc09206"
+once = false
+
+[state.artifacts.agents]
+path = "AGENTS.md"
+kind = "file"
+key = ""
+sha256 = "ff6ef49fad877edf78652de9e4b074763bc87eac7bee0d36c7a49bc435f04d5a"
+once = false
 [source]
 kind = "user-box"
