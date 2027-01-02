@@ -16,8 +16,16 @@ The following examples are independent. Replace all sample IDs and values.
 {"kind":"category","name":"Sensors","fields":["Power"],"rules":{"Power":{"kind":"number","units":["W"]}}}
 ```
 
-For a child category, add the parent's record ID in `parent`. After saving, read `categories` and
-`schema` for the exact key and inherited rules. Keep any branch suffix in the key.
+For a child category, add the parent's record ID in `parent`. List only local names in `fields` in
+display order. Key each rule by its exact field name. After saving, use `records list category` to
+resolve the saved ID to `categoryKey`. Read `schema` with that key to check inherited rules.
+
+- Rule kinds are `string`, `text`, `number`, `range`, `pair`, `boolean`, `radio` and `checkbox`.
+- Use strings for `initial`, `min` and `max`. Use arrays of strings for `units` and `options`.
+  Preserve `required`, `restrictChoices`, `allowSingleValue`, `orderedRange` and `requireBothValues`
+  where applicable. Keep values on the [component](cards.md), separate from field definitions.
+- Reference lists use `defaultValue` for the default code. Key `labels` and `colors` by code. Only
+  receipt codes belong in `receipts`.
 
 ```json
 {"kind":"reference","name":"purchases","fields":["waiting","arrived"],"receipts":["arrived"]}
@@ -29,7 +37,7 @@ Preserve field order. For statuses, use the saved codes. The built-in `received`
 stock and is reserved. A new list cannot reclassify pending orders.
 
 ```json
-{"kind":"note","name":"Bench","notes":"Check probe calibration"}
+{"kind":"note","name":"Bench","date":"2026-01-05","notes":"Check probe calibration"}
 ```
 
 ```json

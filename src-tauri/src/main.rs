@@ -86,10 +86,7 @@ fn activate_named(
     relocated: bool,
     name: Option<String>,
 ) -> Result<Snapshot> {
-    let mut state = if Settings::read(file)?
-        .services
-        .contains_key(&format!("database-{}", library.storage_key()?))
-    {
+    let mut state = if services::library_profile(file, "database", library)?.is_some() {
         let mut mirror = Library::open_checked(root, &library.uuid()?, false)?;
         load_replica(file, root, &mut mirror)?
     } else {

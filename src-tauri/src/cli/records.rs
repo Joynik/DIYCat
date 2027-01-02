@@ -48,6 +48,25 @@ pub(super) enum Records {
     },
     /// Preview a single new JSON record. Repeat with --confirm TOKEN to save.
     /// Purchases require expectReceipt. A mismatch blocks the write.
+    #[command(
+        after_long_help = r#"Read one JSON object from stdin or --file. Supply kind and name.
+Additional fields by kind (some depend on the record):
+  category   parent, categoryOrder, slug, inactive, fields, rules
+  reference  fields, labels, colors, defaultValue, receipts, organizers
+  project    group, status, inactive, slug, notes, lines
+  purchase   date, group, number, status, expectReceipt, notes, lines
+  expense    date, project, notes, lines
+  note       notes, date (YYYY-MM-DD)
+
+Category fields are ordered local names. Use a parent record ID for inheritance.
+Rule kinds: string, text, number, range, pair, boolean, radio, checkbox.
+Use initial for a field default and defaultValue for a reference list.
+Example:
+  {"kind":"category","name":"Sensors","fields":["Power"],"rules":{"Power":{"kind":"number","units":["W"]}}}
+
+Check after, receipt and balances before confirming. Create components with
+diycat create --dry-run. Read inherited rules with diycat schema."#
+    )]
     Create {
         #[arg(long)]
         file: Option<PathBuf>,

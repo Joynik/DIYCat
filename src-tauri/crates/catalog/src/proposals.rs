@@ -58,7 +58,7 @@ fn record_fields(kind: Kind) -> &'static [&'static str] {
             "expectReceipt",
         ],
         Expense => &["name", "kind", "date", "notes", "project", "lines"],
-        Note => &["name", "kind", "notes"],
+        Note => &["name", "kind", "notes", "date"],
         Reference => &[
             "name",
             "kind",

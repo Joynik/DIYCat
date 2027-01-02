@@ -28,7 +28,15 @@ import { BinLocation } from "./Organizer";
 import { storageChoices } from "./organizers";
 import { SlugField } from "./SlugField";
 import { Specification } from "./Specifications";
-import { defaults, fieldRule, issue, normalizeValue, type Rules, transferFields } from "./specs";
+import {
+    defaults,
+    fieldRule,
+    interfaceField,
+    issue,
+    normalizeValue,
+    type Rules,
+    transferFields,
+} from "./specs";
 import { stageName } from "./Stage";
 import { type Translate, translate } from "./ui";
 
@@ -424,7 +432,15 @@ function CardForm({
                                 />
                                 <TagsInput
                                     data={reference(entries, "ports", ports)}
-                                    label={t("Interfaces", "Интерфейсы", "Інтерфейси")}
+                                    label={
+                                        interfaceField(rules.get(p.category))
+                                            ? t(
+                                                  "Interface tags",
+                                                  "Метки интерфейсов",
+                                                  "Мітки інтерфейсів",
+                                              )
+                                            : t("Interfaces", "Интерфейсы", "Інтерфейси")
+                                    }
                                     {...props("interfaces")}
                                 />
                             </SimpleGrid>{" "}

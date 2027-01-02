@@ -12,11 +12,11 @@ Use [new records](records.md) to create. For edits, find the record with `record
 {"kind":"expense","revision":2,"date":"2027-01-01","lines":[{"component":7,"quantity":2}]}
 ```
 
-Notes accept `name` and `notes`. Expenses also accept ISO date, existing `project` ID and a full
-nonempty list of distinct components with positive quantities. Omitted fields stay intact. An
-expense consumes stock. Review old and new balances, including omitted rows. For
-`records order-notes`, supply all current note pairs in final order as JSON, e.g. `[[2,1],[1,3]]`
-for note 2 revision 1 then note 1 revision 3. Verify `noteOrder` on readback.
+Notes accept `name`, `notes` and an optional ISO `date`. Expenses accept an ISO date, existing
+`project` ID and a full nonempty list of distinct components with positive quantities. Omitted
+fields stay intact. An expense consumes stock. Review old and new balances, including omitted rows.
+For `records order-notes`, supply all current note pairs in final order as JSON, e.g.
+`[[2,1],[1,3]]` for note 2 revision 1 then note 1 revision 3. Verify `noteOrder` on readback.
 
 ## Delete one record
 

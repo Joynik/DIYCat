@@ -9,11 +9,13 @@ use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 const SERVICE: &str = "DIYCat.providers";
 const FAILURE: &str = "Service unavailable";
-#[derive(Clone, Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
     endpoint: String,
     account: String,
+    #[serde(default)]
+    disabled: bool,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -40,7 +42,15 @@ fn key(kind: &str, location: Option<&Location>) -> Result<String> {
 }
 pub(super) fn profile(file: &Path, kind: &str) -> Result<Option<Profile>> {
     let mut s = Settings::read(file)?;
-    Ok(s.services.remove(&key(kind, s.library.as_ref())?))
+    Ok(s.services
+        .remove(&key(kind, s.library.as_ref())?)
+        .filter(|p| !p.disabled))
+}
+pub(super) fn library_profile(file: &Path, kind: &str, lib: &Library) -> Result<Option<Profile>> {
+    Ok(Settings::read(file)?
+        .services
+        .remove(&format!("{kind}-{}", lib.storage_key()?))
+        .filter(|p| !p.disabled))
 }
 fn secret(profile: &Profile) -> Result<String> {
     let bytes = get_generic_password(SERVICE, &profile.account).map_err(|_| FAILURE)?;
@@ -108,7 +118,7 @@ pub async fn cash_rate(
     .await
 }
 fn public(p: Option<&Profile>) -> Value {
-    json!({"remote":p.is_some(),"endpoint":p.map(|p|p.endpoint.as_str()).unwrap_or_default()})
+    json!({"remote":p.is_some_and(|p| !p.disabled),"endpoint":p.map(|p|p.endpoint.as_str()).unwrap_or_default()})
 }
 fn configure(file: &Path, request: Request) -> Result<Value> {
     let Request {
@@ -144,9 +154,23 @@ fn configure(file: &Path, request: Request) -> Result<Value> {
     if !matches!(action.as_str(), "test" | "save") {
         return Err(FAILURE.into());
     }
-    let mut next = None;
+    let mut next = old.cloned().filter(|_| kind != "rates");
+    if let Some(p) = &mut next {
+        p.disabled = !remote;
+    }
     if remote {
-        let token = input.trim();
+        let stored;
+        let reuse = input.trim().is_empty();
+        let token = if reuse {
+            let saved = next
+                .as_ref()
+                .filter(|p| p.endpoint == endpoint)
+                .ok_or(FAILURE)?;
+            stored = secret(saved)?;
+            stored.as_str()
+        } else {
+            input.trim()
+        };
         if token.is_empty() || token.len() > 8192 {
             return Err(FAILURE.into());
         }
@@ -159,7 +183,7 @@ fn configure(file: &Path, request: Request) -> Result<Value> {
             "images" => cloud::check(&endpoint, token)?,
             _ => remote::connect(&endpoint, token, expected.as_ref().ok_or(FAILURE)?, save)?,
         }
-        if save {
+        if save && !reuse {
             let account = format!(
                 "{}-{}",
                 id,
@@ -173,6 +197,7 @@ fn configure(file: &Path, request: Request) -> Result<Value> {
                     endpoint
                 },
                 account,
+                disabled: false,
             });
         }
     } else if !save {
@@ -191,9 +216,7 @@ fn configure(file: &Path, request: Request) -> Result<Value> {
         return Ok(public(old));
     }
     let result = Settings::modify(file, None, true, |s| {
-        if s.library != expected
-            || s.services.get(&id).map(|p| &p.account) != old.map(|p| &p.account)
-        {
+        if s.library != expected || s.services.get(&id) != old {
             return Err("Library changed".into());
         }
         if let Some(p) = &next {
@@ -203,7 +226,12 @@ fn configure(file: &Path, request: Request) -> Result<Value> {
         }
         Ok(())
     });
-    if let Some(unused) = if result.is_ok() { old } else { next.as_ref() } {
+    let (unused, kept) = if result.is_ok() {
+        (old, next.as_ref())
+    } else {
+        (next.as_ref(), old)
+    };
+    if let Some(unused) = unused.filter(|p| kept.is_none_or(|k| k.account != p.account)) {
         let _ = delete_generic_password(SERVICE, &unused.account);
     }
     result?;
@@ -221,10 +249,52 @@ pub async fn service(
 mod tests {
     use super::*;
     #[test]
+    fn local_storage_keeps_saved_connections_inactive() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("settings.toml");
+        let root = dir.path().join("library");
+        std::fs::create_dir(&root)?;
+        connect(&file, &root, true)?;
+        let loc = Settings::read(&file)?.library.unwrap();
+        for (kind, endpoint) in [
+            ("images", "demo-cloud"),
+            ("database", "libsql://example.org"),
+        ] {
+            let id = key(kind, Some(&loc))?;
+            Settings::modify(&file, None, true, |s| {
+                s.services.insert(
+                    id.clone(),
+                    serde_json::from_value(json!({
+                        "endpoint":endpoint, "account":id
+                    }))?,
+                );
+                Ok(())
+            })?;
+            assert!(profile(&file, kind)?.is_some());
+            for action in ["save", "read", "save"] {
+                let result = configure(
+                    &file,
+                    serde_json::from_value(json!({
+                        "kind":kind,"expected":loc,"action":action,"remote":false,
+                        "endpoint":"","secret":""
+                    }))?,
+                )?;
+                assert_eq!(result, json!({"remote":false,"endpoint":endpoint}));
+                assert!(profile(&file, kind)?.is_none());
+                assert_eq!(Settings::read(&file)?.services[&id].account, id);
+            }
+        }
+        let mut lib = Library::open_checked(&loc.path, &loc.uuid, false)?;
+        remote::pull(&file, &mut lib)?;
+        cloud::fetch(&file, &loc.path, &lib, "missing.webp")?;
+        Ok(())
+    }
+    #[test]
     fn connection_view_excludes_credentials() {
         let profile = Profile {
             endpoint: "libsql://catalog.example.org".into(),
             account: "private-reference".into(),
+            disabled: false,
         };
         assert_eq!(
             public(Some(&profile)),

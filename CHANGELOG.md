@@ -12,6 +12,7 @@
 - Map storage locations to organizer bins and review project shortages before ordering parts.
 - Preview CSV specification replacement and confirm shared article numbers without merging cards.
 - Manage records, photos, documents, settings and library folders through the CLI and DIYCat skill.
+- Set note dates through the CLI and check available record fields with `records create --help`.
 
 ### Changed
 
@@ -26,6 +27,8 @@
 - Keep repeated order lines distinct and preserve historical prices and stock balances.
 - Verify files and stock movements during backup and restore. Keep files after a lost server reply.
 - Reduce memory use during navigation and speed up large CSV imports.
+- Keep saved libSQL and Cloudinary connections when switching to local storage.
+- Show each interface once in component details and quick view.
 
 ### Removed
 

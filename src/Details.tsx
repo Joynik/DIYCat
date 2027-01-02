@@ -281,10 +281,6 @@ export function Details({
                                                     ...values,
                                                     [t("Power", "Питание", "Живлення"), part.power],
                                                     [
-                                                        t("Interfaces", "Интерфейсы", "Інтерфейси"),
-                                                        part.interfaces.join(", "),
-                                                    ],
-                                                    [
                                                         t("Width, mm", "Ширина, мм", "Ширина, мм"),
                                                         part.width
                                                             ? formatDimension(part.width)

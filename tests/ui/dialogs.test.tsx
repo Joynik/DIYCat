@@ -6,9 +6,30 @@ import * as React from "react";
 import { Details } from "../../src/Details";
 import { reviewRemoval } from "../../src/removal";
 import { RemovalDialog } from "../../src/RemovalDialog";
+import { plain } from "../../src/specs";
 import { board, cleanup, click, entry, find, line, mount } from "./workspace";
 afterEach(cleanup);
 const t = (en: string) => en;
+test("component details combine inherited interfaces and card tags without duplicates", async () => {
+    const parent = entry("category", 1, "Boards", {
+        fields: ["Интерфейсы"],
+        rules: { Интерфейсы: { ...plain, kind: "checkbox", options: ["SPI", "UART"] } },
+    });
+    const child = entry("category", 2, "Lab", { parent: 1 });
+    const part = {
+        ...board,
+        interfaces: ["UART", "USB"],
+        values: { Интерфейсы: '["SPI","UART"]' },
+    };
+    const props = { entries: [parent, child], part, t: (_: string, ru: string) => ru };
+    await mount(<Details {...props} />);
+    await click("Подробнее · Board");
+    const labels = [...find("[role=dialog]").querySelectorAll("dt")].filter(
+        (term) => term.textContent === "Интерфейсы",
+    );
+    expect(labels).toHaveLength(1);
+    expect(labels[0].nextElementSibling?.textContent).toBe("SPI, UART, USB");
+});
 test("deleting a receipt is blocked when reversal would overdraw stock", async () => {
     const order = entry("purchase", 1, "Received", {
         status: "received",

@@ -460,8 +460,6 @@ export function Catalog({
                                     [t("Manufacturer", "Производитель", "Виробник")]: shown.maker,
                                     [t("Power supply", "Питание", "Живлення")]: shown.power,
                                     ...specs,
-                                    [t("Interface", "Интерфейс", "Інтерфейс")]:
-                                        shown.interfaces.join(" · "),
                                     [location]: isBin ? "" : shown.location,
                                 })
                                     .filter(([, v]) => v)

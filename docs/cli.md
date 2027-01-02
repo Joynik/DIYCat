@@ -183,9 +183,9 @@ or `search`. A project ID and a component ID refer to different records.
 
 ## Create one catalog record
 
-Check `"$app" records --help` first. Use `records list KIND` to look for a match. Use
-`records get ID` to inspect an existing record. Record IDs and component IDs belong to separate
-lists.
+Use `"$app" records create --help` for input fields by record kind and a category example. Use
+`records list KIND` to look for a match. Use `records get ID` to inspect an existing record. Record
+IDs and component IDs belong to separate lists.
 
 ```text
 Check existing records → Preview JSON → Review balances → Confirm → Read back
@@ -214,7 +214,7 @@ you have checked the saved records. Each confirmation saves one record independe
 | --- | --- |
 | `category` | Parent record ID in `parent`, ordered `fields`, `rules` and `inactive`. |
 | `reference` | A new named list with `fields`, `labels`, `colors`, `defaultValue`, `receipts` or `organizers` where applicable. Edit existing lists with `records configure`. |
-| `note` | Body in `notes`. |
+| `note` | Body in `notes` and optional `date` (YYYY-MM-DD). |
 | `project` | `status`, `group`, `inactive`, `notes` and planned `lines` with `component` and `quantity`. |
 | `purchase` | `date`, `status`, `expectReceipt`, store in `group`, `number`, `notes` and priced `lines`. |
 | `expense` | Project ID in `project`, `date`, `notes` and consumed `lines` with `component` and `quantity`. |

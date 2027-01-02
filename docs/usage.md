@@ -182,7 +182,9 @@ from the same parent keep their values, units and signs. Use **Notes** in the si
 notes.
 
 Use **Power supply** on the **Specifications** tab for input voltage or power requirements. Use
-**Notes** to record compatibility details and a store link.
+**Notes** to record compatibility details and a store link. Quick view and the full card combine
+interface tags with the category's interface list. Shared values appear once. Editing either list
+leaves the other intact.
 
 ### Duplicate a component
 
@@ -424,8 +426,10 @@ unrelated files and symbolic links.
 
 Open **Settings → API and services**. Expand a service, choose a provider, enter its connection
 details and test it. Saving a remote connection checks it again. DIYCat stores credentials in macOS
-Keychain. Enter the credentials again to change the connection. Switching back to the local option
-does not delete data already sent to a provider.
+Keychain. Switching to SQLite or disk keeps the saved libSQL URL or Cloudinary cloud name and
+disables remote access. Select the remote provider again and leave the credential fields empty to
+reuse the saved connection. Enter new credentials when changing the URL or cloud name. Switching
+providers does not delete data already sent to a provider.
 
 - **Exchange rates** applies to the app. The Minfin page provides cash rates. The API key enables
   interbank selling rates for USD and EUR. These rates can differ.

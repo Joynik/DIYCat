@@ -9,6 +9,23 @@ fn commit(a: &Agent, cmd: &str, body: Value) -> Result<Value> {
 }
 
 #[test]
+fn note_date_round_trips_and_invalid_changes_leave_it_intact() -> Result<()> {
+    let a = Agent::start()?;
+    let note = a.add(json!({"kind":"note","name":"Bench","notes":"Check","date":"2024-02-29"}))?;
+    assert_eq!(note["date"], "2024-02-29");
+    let cmd = "records update 1";
+    let mut patch = json!({"kind":"note","revision":1,"date":"2025-02-29"});
+    assert!(a.call(cmd, &patch).is_err());
+    assert_eq!(a.read("records get 1")?, note);
+    patch["date"] = json!("2025-02-28");
+    commit(&a, cmd, patch)?;
+    let saved = a.read("records get 1")?;
+    assert_eq!(saved["date"], "2025-02-28");
+    assert_eq!(saved["notes"], "Check");
+    Ok(())
+}
+
+#[test]
 fn notes_patch_reorder_and_guard_against_stale_removal() -> Result<()> {
     let a = Agent::start()?;
     a.add(json!({"kind":"note","name":"First","notes":"Text"}))?;

@@ -372,10 +372,9 @@
     width: 38px;
     height: 38px;
     color: var(--low);
-    background: var(--wash);
+    background: var(--surface);
 }
 .libraryChoice + .libraryChoice .librarySymbol {
-    background: var(--surface);
     color: var(--muted);
 }
 .preferences .librarySettings > h2 {

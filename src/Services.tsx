@@ -99,6 +99,15 @@ function Provider({
             }
         }
     }
+    const reuse =
+        kind !== "rates" &&
+        !!active.endpoint &&
+        active.endpoint === draft.endpoint.trim() &&
+        !key.trim() &&
+        !password.trim();
+    const savedHint = reuse
+        ? t("Saved in Keychain", "Сохранено в Связке ключей", "Збережено у В’язці ключів")
+        : undefined;
     const run = React.useCallback(
         async (action: "test" | "save") => {
             block(true);
@@ -112,9 +121,10 @@ function Provider({
                         ...draft,
                         confirmed: confirm,
                         endpoint: draft.remote ? draft.endpoint.trim() : "",
-                        secret: draft.remote
-                            ? (images ? key.trim() + ":" : "") + password.trim()
-                            : "",
+                        secret:
+                            draft.remote && !reuse
+                                ? (images ? key.trim() + ":" : "") + password.trim()
+                                : "",
                     },
                 });
                 if (action === "save") {
@@ -128,7 +138,7 @@ function Provider({
                 block(false);
             }
         },
-        [block, expected, kind, draft, images, key, password, close, confirm],
+        [block, expected, kind, draft, images, key, password, close, confirm, reuse],
     );
     const symbol = React.useMemo(() => <Icon size={18} />, [Icon]);
     const choose = React.useCallback(
@@ -164,6 +174,7 @@ function Provider({
     const busy = status === "busy";
     const invalid =
         draft.remote &&
+        !reuse &&
         (!password.trim() ||
             (images && !key.trim()) ||
             (kind !== "rates" && !draft.endpoint.trim()));
@@ -208,6 +219,7 @@ function Provider({
                                 {images && (
                                     <PasswordInput
                                         label="API key"
+                                        placeholder={savedHint}
                                         autoComplete="off"
                                         disabled={busy}
                                         value={key}
@@ -218,6 +230,7 @@ function Provider({
                                     autoComplete="new-password"
                                     disabled={busy}
                                     label={db ? "Auth token" : images ? "API secret" : "API key"}
+                                    placeholder={savedHint}
                                     value={password}
                                     onChange={changePassword}
                                 />

@@ -100,10 +100,7 @@ pub(crate) fn cleanup_digest(file: &Path, lib: &Library) -> Result<Option<String
     Ok(Some(latest))
 }
 pub(crate) fn pull(file: &Path, lib: &mut Library) -> Result<()> {
-    let Some(p) = Settings::read(file)?
-        .services
-        .remove(&format!("database-{}", lib.storage_key()?))
-    else {
+    let Some(p) = library_profile(file, "database", lib)? else {
         return Ok(());
     };
     let token = secret(&p)?;
@@ -123,10 +120,7 @@ pub(crate) fn write<T>(
     lib: &mut Library,
     apply: impl FnOnce(&mut Library) -> Result<T>,
 ) -> Result<T> {
-    let Some(p) = Settings::read(file)?
-        .services
-        .remove(&format!("database-{}", lib.storage_key()?))
-    else {
+    let Some(p) = library_profile(file, "database", lib)? else {
         return apply(lib);
     };
     let data = lib.replica()?;

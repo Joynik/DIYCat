@@ -359,11 +359,7 @@ fn execute(file: &Path, args: Args) -> Result<Value> {
             let rows = input(source)?;
             let _guard = backup::lock(file)?;
             let mut lib = catalog.open(confirm.is_none())?;
-            if confirm.is_some()
-                && Settings::read(file)?
-                    .services
-                    .contains_key(&format!("database-{}", lib.storage_key()?))
-            {
+            if confirm.is_some() && services::library_profile(file, "database", &lib)?.is_some() {
                 return Err("Import legacy purchases before connecting a remote database".into());
             }
             return lib.legacy_purchases(rows, confirm.as_deref());

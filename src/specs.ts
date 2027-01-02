@@ -208,10 +208,16 @@ export function displayValue(
 }
 
 const get = (map: Record<string, string>, key: string) => (Object.hasOwn(map, key) ? map[key] : "");
+const interfaceLabels = ["Interfaces", "Интерфейсы", "Інтерфейси"] as const;
+
+export function interfaceField(schema: Rules | undefined) {
+    return schema && interfaceLabels.find((key) => Object.hasOwn(schema, key));
+}
+
 export function previewFields(schema: Rules, part: Part, t: Translate, separator?: string) {
     const { values, units } = defaults(schema, part);
     const keys = new Set([...Object.keys(schema), ...Object.keys(values)]);
-    return Object.fromEntries(
+    const fields: Record<string, string> = Object.fromEntries(
         Array.from(keys, (key) => {
             const rule = fieldRule(schema, key);
             const unit = get(units, key);
@@ -230,6 +236,17 @@ export function previewFields(schema: Rules, part: Part, t: Translate, separator
             ];
         }),
     );
+    if (part.interfaces.length) {
+        const key = interfaceField(schema) ?? t(...interfaceLabels);
+        const current = get(values, key);
+        const selected =
+            fieldRule(schema, key).kind === "checkbox" && !get(units, key)
+                ? choices(current)
+                : null;
+        const ports = selected ?? get(fields, key).split(/,\s*/).filter(Boolean);
+        fields[key] = [...new Set([...ports, ...part.interfaces])].join(", ");
+    }
+    return fields;
 }
 
 export function transferFields(

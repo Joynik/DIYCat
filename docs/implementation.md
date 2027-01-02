@@ -33,8 +33,10 @@ Bundled CLI ───────────────┘
 ### Optional providers
 
 The desktop service command checks the expected library before changing settings. Its read response
-contains the endpoint and mode only. Service accounts reference macOS Keychain items. The Minfin API
-and page use different market quotes. Both return integers scaled by 10,000.
+contains the endpoint and mode only. Disabled storage profiles retain their endpoint and Keychain
+account in `settings.toml`. Only the same library location and endpoint can reuse those credentials.
+Desktop and CLI storage operations ignore disabled profiles. The Minfin API and page use different
+market quotes. Both return integers scaled by 10,000.
 
 ```text
 SQLite rows → In-memory edit → Conditional libSQL update → Local commit

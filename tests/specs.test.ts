@@ -14,6 +14,14 @@ import {
 } from "../src/specs";
 
 const en = (label: string) => label;
+test("preview preserves each interface source and respects category labels across languages", () => {
+    const schema = { Інтерфейси: { ...plain, kind: "checkbox" } } as const;
+    const part = { ...blank, interfaces: ["UART", "I²C"], values: { Інтерфейси: '["I²C","SPI"]' } };
+    expect(previewFields(schema, part, en)).toEqual({ Інтерфейси: "I²C, SPI, UART" });
+    expect(part.values.Інтерфейси).toBe('["I²C","SPI"]');
+    expect(part.interfaces).toEqual(["UART", "I²C"]);
+    expect(previewFields({}, { ...blank, interfaces: ["SPI"] }, en)).toEqual({ Interfaces: "SPI" });
+});
 const numeric: Rule = {
     ...plain,
     kind: "number",

@@ -102,10 +102,7 @@ pub(crate) fn upload(file: &Path, photos: &[String]) -> Result<()> {
     Ok(())
 }
 pub(crate) fn fetch(file: &Path, root: &Path, library: &Library, name: &str) -> Result<()> {
-    let Some(profile) = Settings::read(file)?
-        .services
-        .remove(&format!("images-{}", library.storage_key()?))
-    else {
+    let Some(profile) = library_profile(file, "images", library)? else {
         return Ok(());
     };
     cache_download(file, root, library, name, || transfer(&profile, name, None))
