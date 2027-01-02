@@ -4,7 +4,6 @@ import * as React from "react";
 import { moveNote } from "./ledger";
 import { Tool, type Translate } from "./ui";
 
-const format = "application/x-diycat-note";
 function below(event: React.DragEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     return event.clientY >= rect.top + rect.height / 2;
@@ -14,14 +13,17 @@ export function SortRow<T extends { id: number; name: string }>({
     index,
     save,
     t,
+    scope = "notes",
     children,
 }: {
     rows: T[];
     index: number;
     save: (notes: T[]) => void;
     t: Translate;
+    scope?: string;
     children: React.ReactNode;
 }) {
+    const format = "application/x-diycat-" + scope;
     const { id, name } = rows[index];
     const [edge, mark] = React.useState("");
     const start = React.useCallback(
@@ -29,15 +31,18 @@ export function SortRow<T extends { id: number; name: string }>({
             e.dataTransfer.effectAllowed = "move";
             e.dataTransfer.setData(format, String(id));
         },
-        [id],
+        [id, format],
     );
-    const over = React.useCallback((e: React.DragEvent<HTMLDivElement>) => {
-        if (e.dataTransfer.types.includes(format)) {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "move";
-            mark(below(e) ? "bottom" : "top");
-        }
-    }, []);
+    const over = React.useCallback(
+        (e: React.DragEvent<HTMLDivElement>) => {
+            if (e.dataTransfer.types.includes(format)) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                mark(below(e) ? "bottom" : "top");
+            }
+        },
+        [format],
+    );
     const leave = React.useCallback(() => mark(""), []);
     const move = React.useCallback(
         (source: number, gap: number) => {
@@ -57,7 +62,7 @@ export function SortRow<T extends { id: number; name: string }>({
                 move(Number(source), index + Number(below(e)));
             }
         },
-        [index, leave, move],
+        [index, leave, move, format],
     );
     const up = React.useCallback(() => move(id, index - 1), [id, index, move]);
     const down = React.useCallback(() => move(id, index + 2), [id, index, move]);
@@ -85,20 +90,18 @@ export function SortRow<T extends { id: number; name: string }>({
                 </span>
             )}
             {children}
-            {index > 0 && (
-                <Tool
-                    icon={ArrowUp}
-                    label={t("Move up", "Выше", "Вище") + " · " + name}
-                    click={up}
-                />
-            )}
-            {index < rows.length - 1 && (
-                <Tool
-                    icon={ArrowDown}
-                    label={t("Move down", "Ниже", "Нижче") + " · " + name}
-                    click={down}
-                />
-            )}
+            <Tool
+                icon={ArrowUp}
+                disabled={index === 0}
+                label={t("Move up", "Выше", "Вище") + " · " + name}
+                click={up}
+            />
+            <Tool
+                icon={ArrowDown}
+                disabled={index === rows.length - 1}
+                label={t("Move down", "Ниже", "Нижче") + " · " + name}
+                click={down}
+            />
         </div>
     );
 }

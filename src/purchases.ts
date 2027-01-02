@@ -1,9 +1,9 @@
-import type { Part } from "./catalog";
-import { categoryKey, categoryPaths, type Entry, type Line } from "./ledger";
+import { type Part, partIndex } from "./catalog";
+import { categoryKey, categoryPaths, type Entry, type Line, lineKopecks } from "./ledger";
 
 export type Item = { order: Entry; line: Line; part: Part; index: number };
 export function purchaseItems(entries: Entry[], parts: Part[]) {
-    const byId = new Map(parts.map((p) => [p.id, p]));
+    const byId = partIndex(parts);
     const result: Item[] = [];
     for (const order of entries) {
         if (order.kind !== "purchase") {
@@ -27,6 +27,17 @@ export const filters = {
     sort: "date",
     desc: true,
 };
+// Keep editing indexes tied to the draft, even when the same part occurs twice.
+export function draftIndexes(order: Entry, parts: Part[], sort: string, desc: boolean) {
+    if (!sort) {
+        return order.lines.map((_, i) => i);
+    }
+    const items = purchaseItems([order], parts);
+    if (items.length !== order.lines.length) {
+        return order.lines.map((_, i) => i);
+    }
+    return filterItems(items, [], { ...filters, sort, desc }).map((item) => item.index);
+}
 export function filterItems(items: Item[], entries: Entry[], q: typeof filters) {
     const paths = categoryPaths(entries);
     const query = q.search.trim().toLowerCase();
@@ -38,6 +49,8 @@ export function filterItems(items: Item[], entries: Entry[], q: typeof filters) 
                 return part.category;
             case "order":
                 return order.id;
+            case "seller":
+                return line.seller;
             case "store":
                 return order.group;
             case "uah":
@@ -86,4 +99,39 @@ export function filterItems(items: Item[], entries: Entry[], q: typeof filters) 
         );
     });
     return filtered;
+}
+
+// Imported orders may omit line IDs or reuse them for different sellers.
+export function purchaseDraftLines(lines: Line[]) {
+    const seen = new Set<string>();
+    return lines.map((line) => {
+        if (line.lineId && !seen.has(line.lineId)) {
+            seen.add(line.lineId);
+            return line;
+        }
+        const lineId = crypto.randomUUID();
+        seen.add(lineId);
+        return Object.assign({}, line, { lineId });
+    });
+}
+
+export function comparePrices(rows: Item[]) {
+    type Offer = Item & { unit: number | null };
+    const groups = new Map<number, { part: Part; offers: Offer[] }>();
+    for (const item of rows) {
+        const { part, line } = item;
+        const group = groups.get(part.id) ?? { part, offers: [] as Offer[] };
+        const unit = lineKopecks({ ...line, quantity: 1 });
+        group.offers.push({ ...item, unit: Number.isFinite(unit) && unit > 0 ? unit : null });
+        groups.set(part.id, group);
+    }
+    for (const { offers } of groups.values()) {
+        offers.sort((a, b) => (a.unit ?? Infinity) - (b.unit ?? Infinity));
+    }
+    return [...groups.values()].map(({ part, offers }) => {
+        const min = offers[0].unit;
+        const best =
+            min !== null && offers.some(({ unit }) => unit !== null && unit > min) ? min : null;
+        return { part, offers, best };
+    });
 }

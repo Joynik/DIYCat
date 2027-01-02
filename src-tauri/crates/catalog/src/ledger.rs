@@ -55,6 +55,10 @@ pub struct Entry {
     pub name: String,
     #[serde(default)]
     pub photos: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crops: Vec<Option<crate::Crop>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub documents: Vec<crate::Document>,
     #[serde(default)]
     pub notes: String,
     #[serde(default)]
@@ -81,6 +85,8 @@ pub struct Entry {
     pub lines: Vec<Line>,
     #[serde(default)]
     pub fields: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub organizers: Vec<organizers::Organizer>,
     #[serde(default, skip_serializing)]
     pub field_renames: BTreeMap<String, String>,
     #[serde(default)]
@@ -167,6 +173,284 @@ fn inherited(rows: &BTreeMap<i64, Entry>, row: &Entry) -> Result<Vec<String>> {
 pub(super) fn component_default(db: &Connection) -> Result<String> {
     Ok(db.query_row("SELECT coalesce((SELECT coalesce(nullif(json_extract(document,'$.defaultValue'),''),json_extract(document,'$.fields[0]')) FROM entries WHERE kind='reference' AND json_extract(document,'$.name')='components'),'Standard')",[],|r|r.get(0))?)
 }
+pub(super) fn movement(tx: &Connection, entry: &Entry) -> Result<i64> {
+    use Kind::*;
+    Ok(match entry.kind {
+            Purchase if entry.status == "received" || tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM entries e,json_each(e.document,'$.receipts') r WHERE e.kind='reference' AND json_extract(e.document,'$.name')='purchases' AND r.value=?)",
+                [&entry.status],|row|row.get::<_,bool>(0))? => 1,
+            Purchase if matches!(entry.status.as_str(),"ordered"|"in_transit")=>0,
+            Purchase if tx.query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM entries e, json_each(e.document,'$.fields') f
+                    WHERE e.kind='reference' AND json_extract(e.document,'$.name')='purchases' AND f.value=?1
+                    UNION ALL
+                    SELECT 1 FROM entries WHERE kind='purchase' AND id=?2 AND json_extract(document,'$.status')=?1
+                )",params![entry.status,entry.id],|r| r.get::<_,bool>(0))? => 0,
+            Purchase => return Err("Invalid purchase status".into()),
+            Expense => -1,
+            _ => 0,
+        })
+}
+fn prepare_category(tx: &Connection, entry: &mut Entry) -> Result<()> {
+    use Kind::*;
+    if entry.kind == Category {
+        let rows = categories(tx)?;
+        entry.category_order = rows
+            .get(&entry.id)
+            .filter(|old| old.parent == entry.parent)
+            .map_or(
+                if entry.revision == 0 {
+                    entry.category_order
+                } else {
+                    0
+                },
+                |old| old.category_order,
+            );
+        check_siblings(&rows, entry)?;
+        // Derive the key on the server. Never let a supplied key relink another branch.
+        entry.category_key =
+            if let Some(old) = rows.get(&entry.id).filter(|old| old.name == entry.name) {
+                old.category_key.clone()
+            } else {
+                let occupied = |key: &str| {
+                    rows.values().any(|other| {
+                        other.id != entry.id
+                            && other.category_key().to_lowercase() == key.to_lowercase()
+                    })
+                };
+                if occupied(&entry.name) {
+                    let mut key = format!("{} [#{}]", entry.name, entry.id);
+                    while occupied(&key)
+                        || tx.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM components WHERE category=?)",
+                            [&key],
+                            |r| r.get::<_, bool>(0),
+                        )?
+                    {
+                        key.push('#');
+                    }
+                    Some(key)
+                } else {
+                    None
+                }
+            };
+        super::specs::validate_entry(entry)?;
+        lineage(&rows, entry)?;
+        if !entry.field_renames.is_empty() {
+            super::specs::rename_fields(tx, &rows, entry)?;
+            entry.field_renames.clear();
+        }
+        if let Some(old) = rows
+            .get(&entry.id)
+            .filter(|old| old.category_key() != entry.category_key())
+        {
+            if tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM components WHERE category=?)",
+                [entry.category_key()],
+                |r| r.get::<_, bool>(0),
+            )? {
+                return Err("Another category already uses this name.".into());
+            }
+            tx.execute("UPDATE components SET category=?1, revision=revision+1,
+                    document=json_set(document,'$.updatedAt',unixepoch(),'$.category',?1,'$.revision',revision+1) WHERE category=?2",params![entry.category_key(),old.category_key()])?;
+            tx.execute("INSERT INTO changes(component_id,revision,document) SELECT id,revision,document FROM components WHERE category=?",[entry.category_key()])?;
+        }
+    }
+    Ok(())
+}
+mod linked;
+mod organizers;
+fn validate_reference(tx: &Connection, entry: &Entry) -> Result<()> {
+    use Kind::*;
+    if entry.kind == Reference {
+        let mut seen = BTreeSet::new();
+        if !matches!(
+            entry.name.as_str(),
+            "makers"
+                | "ports"
+                | "locations"
+                | "organizers"
+                | "stores"
+                | "carriers"
+                | "groups"
+                | "units"
+                | "signs"
+                | "separators"
+                | "purchases"
+                | "projects"
+                | "components"
+        ) {
+            return Err("Unknown reference list".into());
+        }
+        if matches!(entry.name.as_str(), "purchases" | "projects" | "components")
+            && entry.fields.is_empty()
+        {
+            return Err("Add a status".into());
+        }
+        if entry.name == "purchases"
+            && entry.fields.iter().any(|v| {
+                matches!(
+                    v.to_lowercase().as_str(),
+                    "received" | "получено" | "отримано"
+                )
+            })
+        {
+            return Err("Received is a reserved status".into());
+        }
+        if entry.fields.iter().any(|v| {
+            v.is_empty()
+                || v.trim() != v
+                || v.chars().count() > 120
+                || !seen.insert(v.to_lowercase())
+        }) {
+            return Err("Use unique names up to 120 characters".into());
+        }
+        if !entry.default_value.is_empty() && !entry.fields.contains(&entry.default_value) {
+            return Err("Select a default from the current list".into());
+        }
+        if entry
+            .receipts
+            .iter()
+            .any(|key| entry.name != "purchases" || !entry.fields.contains(key))
+            || entry.colors.values().any(|v| {
+                v.len() != 7
+                    || !v.starts_with('#')
+                    || !v[1..].bytes().all(|b| b.is_ascii_hexdigit())
+            })
+            || entry
+                .labels
+                .values()
+                .any(|v| v.trim().is_empty() || v.chars().count() > 120)
+        {
+            return Err("Invalid status settings".into());
+        }
+        let owner: Option<i64> = tx.query_row(
+                "SELECT max(id) FROM entries WHERE kind='reference' AND json_extract(document,'$.name')=?",
+                [&entry.name], |row|row.get(0))?;
+        if owner != (entry.revision > 0).then_some(entry.id) {
+            return Err("Reference list changed. Reopen the library.".into());
+        }
+    }
+
+    Ok(())
+}
+// Stock aggregates purchase offers but project and expense lines must be unique.
+pub(super) fn quantities(entry: &Entry) -> Result<BTreeMap<i64, i64>> {
+    use Kind::Purchase;
+    let mut amounts = BTreeMap::new();
+    let mut total = 0_i128;
+    for line in &entry.lines {
+        if entry.kind != Purchase && amounts.contains_key(&line.component) {
+            return Err("Duplicate component".into());
+        }
+        if line.quantity < 1
+            || line.quantity > 1_000_000_000
+            || line.amount < 0
+            || line.paid.is_some_and(|amount| amount < 0)
+            || line.rate < 0
+        {
+            return Err("Invalid quantity or price".into());
+        }
+        if entry.kind == Purchase
+            && (!matches!(line.currency.as_str(), "UAH" | "USD" | "EUR" | "CNY")
+                || (line.rate == 0 && line.paid.is_none()))
+        {
+            return Err("Invalid currency or rate".into());
+        }
+        if entry.kind == Purchase {
+            super::validate_url(&line.url)?;
+            super::validate_url(&line.seller_url)?;
+            if [line.amount, line.rate, line.paid.unwrap_or_default()]
+                .into_iter()
+                .any(|n| n > super::MAX_SAFE)
+            {
+                return Err("Invalid quantity or price".into());
+            }
+            let quantity = i128::from(line.quantity);
+            let cost = if let Some(paid) = line.paid {
+                quantity * i128::from(paid)
+            } else {
+                let product = (quantity * i128::from(line.amount))
+                    .checked_mul(i128::from(line.rate))
+                    .ok_or("Price overflow")?;
+                product.checked_add(5000).ok_or("Price overflow")? / 10000
+            };
+            total += cost;
+            if total > i128::from(super::MAX_SAFE) {
+                return Err("Price overflow".into());
+            }
+        }
+        let amount = amounts.entry(line.component).or_insert(0_i64);
+        *amount = amount
+            .checked_add(line.quantity)
+            .ok_or("Invalid quantity")?;
+    }
+    Ok(amounts)
+}
+fn replace_positions(tx: &Connection, entry: &Entry, movement: i64) -> Result<()> {
+    use Kind::*;
+    tx.execute("DELETE FROM positions WHERE entry_id=?", [entry.id])?;
+    if entry.kind == Reference && entry.name == "purchases" {
+        tx.execute("UPDATE positions SET movement=CASE WHEN entry_id IN
+            (SELECT id FROM entries WHERE kind='purchase' AND (json_extract(document,'$.status')='received'
+             OR json_extract(document,'$.status') IN (SELECT value FROM json_each(?1))))
+             THEN 1 ELSE 0 END WHERE entry_id IN (SELECT id FROM entries WHERE kind='purchase')",
+             [serde_json::to_string(&entry.receipts)?])?;
+    }
+    for (id, quantity) in quantities(entry)? {
+        tx.execute(
+            "INSERT INTO positions VALUES(?,?,?,?)",
+            params![entry.id, id, quantity, movement],
+        )?;
+    }
+    if tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM stock WHERE balance<0 OR balance>9007199254740991)",
+        [],
+        |r| r.get::<_, bool>(0),
+    )? {
+        return Err("Insufficient stock".into());
+    }
+
+    Ok(())
+}
+fn validate_header(tx: &Connection, entry: &mut Entry) -> Result<()> {
+    use Kind::*;
+    entry.name = entry.name.trim().into();
+    if entry.name.is_empty() {
+        return Err("Name required".into());
+    }
+    if entry.kind != Category && entry.parent.is_some() {
+        return Err("Unexpected parent category".into());
+    }
+
+    if !entry.date.is_empty()
+        && !tx.query_row(
+            "SELECT length(?1)=10 AND date(?1,'+0 days') IS ?1",
+            [&entry.date],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Err("Invalid date".into());
+    }
+    if entry.kind == Expense && entry.lines.is_empty() {
+        return Err("Add a component".into());
+    }
+    if matches!(entry.kind, Category | Note | Reference) && !entry.lines.is_empty() {
+        return Err("Unexpected positions".into());
+    }
+
+    if entry.kind == Expense
+        && !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM entries WHERE id=? AND kind='project')",
+            [entry.project],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Err("Choose a project".into());
+    }
+    Ok(())
+}
 impl Library {
     pub fn category_fields(&self) -> Result<BTreeMap<String, Vec<String>>> {
         let rows = categories(&self.db)?;
@@ -183,7 +467,11 @@ impl Library {
             .prepare("SELECT document FROM entries ORDER BY
             CASE WHEN kind='note' THEN coalesce(json_extract(document,'$.noteOrder'),0) ELSE 0 END, id DESC")?;
         q.query_map([], |r| r.get::<_, String>(0))?
-            .map(|json| Ok(serde_json::from_str(&json?)?))
+            .map(|json| {
+                let entry: Entry = serde_json::from_str(&json?)?;
+                entry.check_organizers()?;
+                Ok(entry)
+            })
             .collect()
     }
     /// Only the source changes parent. The destination must include every sibling exactly once.
@@ -197,7 +485,7 @@ impl Library {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let mut rows = categories(&tx)?;
+        let rows = categories(&tx)?;
         let stale = "Category tree changed. Review the current tree and try again.";
         if rows.len() != revisions.len()
             || rows
@@ -208,6 +496,19 @@ impl Library {
         {
             return Err(stale.into());
         }
+        Self::place_category(&tx, rows, source, parent, siblings)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub(crate) fn place_category(
+        tx: &Connection,
+        mut rows: BTreeMap<i64, Entry>,
+        source: i64,
+        parent: Option<i64>,
+        siblings: &[i64],
+    ) -> Result<()> {
+        let stale = "Category tree changed. Review the current tree and try again.";
         let moved = rows.get_mut(&source).ok_or(stale)?;
         let reparent = moved.parent != parent;
         moved.parent = parent;
@@ -221,7 +522,7 @@ impl Library {
         if siblings.len() != expected.len() || expected != siblings.iter().copied().collect() {
             return Err(stale.into());
         }
-        let previous = reparent.then(|| super::specs::schema(&tx)).transpose()?;
+        let previous = reparent.then(|| super::specs::schema(tx)).transpose()?;
         for (rank, id) in (1_i64..).zip(siblings) {
             let row = &rows[id];
             if row.category_order != rank || (reparent && *id == source) {
@@ -231,9 +532,9 @@ impl Library {
             }
         }
         if let Some(previous) = previous {
-            super::specs::check_existing(&tx, &previous)?;
+            super::specs::check_existing(tx, &previous)?;
         }
-        tx.commit()?;
+
         Ok(())
     }
     /// Each pair is a note ID and the revision reviewed by the user, in the requested order.
@@ -241,6 +542,30 @@ impl Library {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        Self::place_notes(&tx, notes)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn review_note_order(
+        &mut self,
+        notes: &[(i64, i64)],
+        confirm: Option<&str>,
+    ) -> Result<serde_json::Value> {
+        self.reviewed(("order-notes",notes),confirm,|tx,_,_|{
+            let read=||->Result<_>{
+                let mut q=tx.prepare("SELECT id,revision,coalesce(json_extract(document,'$.noteOrder'),0) FROM entries WHERE kind='note' ORDER BY 3,id DESC")?;
+                Ok(q.query_map([],|r|Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"revision":r.get::<_,i64>(1)?,"noteOrder":r.get::<_,i64>(2)?})))?.collect::<rusqlite::Result<Vec<_>>>()?)
+            };
+            let before=read()?;
+            Self::place_notes(tx,notes)?;
+            let after=read()?;
+            if before==after {return Err("No order changes".into())}
+            Ok(serde_json::json!({"operation":"order-notes","before":before,"after":after}))
+        })
+    }
+
+    fn place_notes(tx: &Connection, notes: &[(i64, i64)]) -> Result<()> {
         let current = tx
             .prepare("SELECT id,revision FROM entries WHERE kind='note'")?
             .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))?
@@ -258,7 +583,6 @@ impl Library {
                 update.execute(params![index, id])?;
             }
         }
-        tx.commit()?;
         Ok(())
     }
     pub fn save_notes(&mut self, notes: Vec<Entry>) -> Result<Vec<Entry>> {
@@ -281,10 +605,10 @@ impl Library {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let mut imports = super::photos::Imports::default();
+        let mut imports = super::photos::Imports::new(false, self.staged_files.is_some());
         let saved = Self::write_entry(&tx, &self.root, entry, &mut imports)?;
         tx.commit()?;
-        imports.commit();
+        self.finish_import(imports);
         Ok(saved)
     }
     pub(super) fn write_entry(
@@ -294,45 +618,8 @@ impl Library {
         imports: &mut crate::photos::Imports,
     ) -> Result<Entry> {
         use Kind::*;
-        entry.name = entry.name.trim().into();
-        if entry.name.is_empty() {
-            return Err("Name required".into());
-        }
-        if entry.kind != Category && entry.parent.is_some() {
-            return Err("Unexpected parent category".into());
-        }
-        let movement = match entry.kind {
-            Purchase if entry.status == "received" || tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM entries e,json_each(e.document,'$.receipts') r WHERE e.kind='reference' AND json_extract(e.document,'$.name')='purchases' AND r.value=?)",
-                [&entry.status],|row|row.get::<_,bool>(0))? => 1,
-            Purchase if matches!(entry.status.as_str(),"ordered"|"in_transit")=>0,
-            Purchase if tx.query_row(
-                "SELECT EXISTS(
-                    SELECT 1 FROM entries e, json_each(e.document,'$.fields') f
-                    WHERE e.kind='reference' AND json_extract(e.document,'$.name')='purchases' AND f.value=?1
-                    UNION ALL
-                    SELECT 1 FROM entries WHERE kind='purchase' AND id=?2 AND json_extract(document,'$.status')=?1
-                )",params![entry.status,entry.id],|r| r.get::<_,bool>(0))? => 0,
-            Purchase => return Err("Invalid purchase status".into()),
-            Expense => -1,
-            _ => 0,
-        };
-        if entry.kind == Expense && entry.lines.is_empty() {
-            return Err("Add a component".into());
-        }
-        if matches!(entry.kind, Category | Note | Reference) && !entry.lines.is_empty() {
-            return Err("Unexpected positions".into());
-        }
-
-        if entry.kind == Expense
-            && !tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM entries WHERE id=? AND kind='project')",
-                [entry.project],
-                |r| r.get::<_, bool>(0),
-            )?
-        {
-            return Err("Choose a project".into());
-        }
+        validate_header(tx, &mut entry)?;
+        let movement = movement(tx, &entry)?;
         let kind = serde_json::to_value(entry.kind)?
             .as_str()
             .ok_or("Invalid kind")?
@@ -356,133 +643,22 @@ impl Library {
         } else {
             0
         };
-        if entry.kind == Category {
-            let rows = categories(tx)?;
-            entry.category_order = rows
-                .get(&entry.id)
-                .filter(|old| old.parent == entry.parent)
-                .map_or(0, |old| old.category_order);
-            check_siblings(&rows, &entry)?;
-            // Derive the key on the server. Never let a supplied key relink another branch.
-            entry.category_key =
-                if let Some(old) = rows.get(&entry.id).filter(|old| old.name == entry.name) {
-                    old.category_key.clone()
-                } else {
-                    let occupied = |key: &str| {
-                        rows.values().any(|other| {
-                            other.id != entry.id
-                                && other.category_key().to_lowercase() == key.to_lowercase()
-                        })
-                    };
-                    if occupied(&entry.name) {
-                        let mut key = format!("{} [#{}]", entry.name, entry.id);
-                        while occupied(&key)
-                            || tx.query_row(
-                                "SELECT EXISTS(SELECT 1 FROM components WHERE category=?)",
-                                [&key],
-                                |r| r.get::<_, bool>(0),
-                            )?
-                        {
-                            key.push('#');
-                        }
-                        Some(key)
-                    } else {
-                        None
-                    }
-                };
-            super::specs::validate_entry(&entry)?;
-            lineage(&rows, &entry)?;
-            if !entry.field_renames.is_empty() {
-                super::specs::rename_fields(tx, &rows, &entry)?;
-                entry.field_renames.clear();
-            }
-            if let Some(old) = rows
-                .get(&entry.id)
-                .filter(|old| old.category_key() != entry.category_key())
-            {
-                if tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM components WHERE category=?)",
-                    [entry.category_key()],
-                    |r| r.get::<_, bool>(0),
-                )? {
-                    return Err("Another category already uses this name.".into());
-                }
-                tx.execute("UPDATE components SET category=?1, revision=revision+1,
-                    document=json_set(document,'$.updatedAt',unixepoch(),'$.category',?1,'$.revision',revision+1) WHERE category=?2",params![entry.category_key(),old.category_key()])?;
-                tx.execute("INSERT INTO changes(component_id,revision,document) SELECT id,revision,document FROM components WHERE category=?",[entry.category_key()])?;
-            }
+        prepare_category(tx, &mut entry)?;
+        if entry.kind == Reference && !entry.field_renames.is_empty() {
+            entry = linked::rename(tx, entry)?;
         }
-        if entry.kind == Reference {
-            let mut seen = BTreeSet::new();
-            if !matches!(
-                entry.name.as_str(),
-                "makers"
-                    | "ports"
-                    | "locations"
-                    | "stores"
-                    | "carriers"
-                    | "groups"
-                    | "units"
-                    | "signs"
-                    | "separators"
-                    | "purchases"
-                    | "projects"
-                    | "components"
-            ) {
-                return Err("Unknown reference list".into());
-            }
-            if matches!(entry.name.as_str(), "purchases" | "projects" | "components")
-                && entry.fields.is_empty()
-            {
-                return Err("Add a status".into());
-            }
-            if entry.name == "purchases"
-                && entry.fields.iter().any(|v| {
-                    matches!(
-                        v.to_lowercase().as_str(),
-                        "received" | "получено" | "отримано"
-                    )
-                })
-            {
-                return Err("Received is a reserved status".into());
-            }
-            if entry.fields.iter().any(|v| {
-                v.is_empty()
-                    || v.trim() != v
-                    || v.chars().count() > 120
-                    || !seen.insert(v.to_lowercase())
-            }) {
-                return Err("Use unique names up to 120 characters".into());
-            }
-            if !entry.default_value.is_empty() && !entry.fields.contains(&entry.default_value) {
-                return Err("Select a default from the current list".into());
-            }
-            if entry
-                .receipts
-                .iter()
-                .any(|key| entry.name != "purchases" || !entry.fields.contains(key))
-                || entry.colors.values().any(|v| {
-                    v.len() != 7
-                        || !v.starts_with('#')
-                        || !v[1..].bytes().all(|b| b.is_ascii_hexdigit())
-                })
-                || entry
-                    .labels
-                    .values()
-                    .any(|v| v.trim().is_empty() || v.chars().count() > 120)
-            {
-                return Err("Invalid status settings".into());
-            }
-            let owner: Option<i64> = tx.query_row(
-                "SELECT max(id) FROM entries WHERE kind='reference' AND json_extract(document,'$.name')=?",
-                [&entry.name], |row|row.get(0))?;
-            if owner != (entry.revision > 0).then_some(entry.id) {
-                return Err("Reference list changed. Reopen the library.".into());
-            }
-        }
-
+        entry.check_organizers()?;
+        validate_reference(tx, &entry)?;
         if entry.kind == Project {
-            super::photos::prepare(&root.join("images"), &mut entry.photos, imports)?;
+            super::photos::prepare(
+                &root.join("images"),
+                &mut entry.photos,
+                &mut entry.crops,
+                imports,
+            )?;
+            super::assets::prepare(root, &mut entry.documents, imports)?;
+        } else if !entry.documents.is_empty() || !entry.crops.is_empty() {
+            return Err("Invalid document".into());
         } else if !entry.photos.is_empty() {
             return Err("Only projects accept images".into());
         }
@@ -491,491 +667,18 @@ impl Library {
             .transpose()?;
         (entry.created_at, entry.updated_at) =
             super::timestamps(tx, false, entry.id, entry.revision)?;
+        if entry.kind == Project && entry.revision > 0 {
+            super::project_history::record(tx, &entry)?;
+        }
         entry.revision += 1;
         tx.execute("INSERT INTO entries VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,document=excluded.document",params![entry.id,entry.revision,kind,serde_json::to_string(&entry)?])?;
         if let Some(previous) = previous {
             super::specs::check_existing(tx, &previous)?;
         }
-        tx.execute("DELETE FROM positions WHERE entry_id=?", [entry.id])?;
-        if entry.kind == Reference && entry.name == "purchases" {
-            tx.execute("UPDATE positions SET movement=CASE WHEN entry_id IN
-            (SELECT id FROM entries WHERE kind='purchase' AND (json_extract(document,'$.status')='received'
-             OR json_extract(document,'$.status') IN (SELECT value FROM json_each(?1))))
-             THEN 1 ELSE 0 END WHERE entry_id IN (SELECT id FROM entries WHERE kind='purchase')",
-             [serde_json::to_string(&entry.receipts)?])?;
-        }
-        let mut seen = BTreeSet::new();
-        for line in &entry.lines {
-            if entry.kind != Purchase && !seen.insert(line.component) {
-                return Err("Duplicate component".into());
-            }
-            if line.quantity < 1
-                || line.quantity > 1_000_000_000
-                || line.amount < 0
-                || line.paid.is_some_and(|amount| amount < 0)
-                || line.rate < 0
-            {
-                return Err("Invalid quantity or price".into());
-            }
-            if entry.kind == Purchase
-                && (!matches!(line.currency.as_str(), "UAH" | "USD" | "EUR" | "CNY")
-                    || (line.rate == 0 && line.paid.is_none()))
-            {
-                return Err("Invalid currency or rate".into());
-            }
-            tx.execute(
-                // The document retains individual sellers and prices. Stock uses one row per component.
-                "INSERT INTO positions VALUES(?,?,?,?) ON CONFLICT(entry_id,component_id)
-                 DO UPDATE SET quantity=positions.quantity+excluded.quantity",
-                params![entry.id, line.component, line.quantity, movement],
-            )?;
-        }
-        if tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM stock WHERE balance<0)",
-            [],
-            |r| r.get::<_, bool>(0),
-        )? {
-            return Err("Insufficient stock".into());
-        }
-
+        replace_positions(tx, &entry, movement)?;
         Ok(entry)
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Part, initialize};
-
-    #[test]
-    fn empty_order_can_be_filled_and_cleared() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let mut lib = Library::create(dir.path())?;
-        let id = lib
-            .save(Part {
-                id: -1,
-                name: "Part".into(),
-                category: "Lab".into(),
-                ..Default::default()
-            })?
-            .id;
-        let mut order=lib.save_entry(serde_json::from_value(serde_json::json!({"id":-1,"revision":0,"name":"Header","kind":"purchase","status":"received"}))?)?;
-        order.lines.push(Line {
-            component: id,
-            quantity: 2,
-            currency: "UAH".into(),
-            rate: 10000,
-            ..Default::default()
-        });
-        order = lib.save_entry(order)?;
-        assert_eq!(lib.cards()?[0].stock, 2);
-        order.lines.clear();
-        lib.save_entry(order)?;
-        assert_eq!(lib.cards()?[0].stock, 0);
-        Ok(())
-    }
-    #[test]
-    fn custom_receipts_recalculate_existing_orders_and_protect_expenses() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let mut lib = Library::create(dir.path())?;
-        let id = lib
-            .save(Part {
-                id: -1,
-                name: "X".into(),
-                category: "A".into(),
-                ..Default::default()
-            })?
-            .id;
-        let mut settings=lib.save_entry(serde_json::from_value(serde_json::json!({"id":-1,"revision":0,"kind":"reference","name":"purchases","fields":["Here"]}))?)?;
-        let order = serde_json::json!({"id":-1,"revision":0,"kind":"purchase","name":"Order","status":"Here","lines":[{"component":id,"quantity":3,"rate":10000,"currency":"UAH"}]});
-        lib.save_entry(serde_json::from_value(order.clone())?)?;
-        assert_eq!(lib.cards()?[0].stock, 0);
-        settings.receipts.push("Here".into());
-        settings = lib.save_entry(settings)?;
-        assert_eq!(lib.cards()?[0].stock, 3);
-        lib.save_entry(serde_json::from_value(order)?)?;
-        let project = lib.save_entry(serde_json::from_value(
-            serde_json::json!({"id":-1,"revision":0,"kind":"project","name":"P"}),
-        )?)?;
-        lib.save_entry(serde_json::from_value(serde_json::json!({"id":-1,"revision":0,"kind":"expense","project":project.id,"name":"Use","lines":[{"component":id,"quantity":1}]}))?)?;
-        settings.receipts.clear();
-        assert!(lib.save_entry(settings).is_err());
-        assert_eq!(lib.cards()?[0].stock, 5);
-        Ok(())
-    }
-    #[test]
-    fn rename_updates_linked_cards_and_checks_slug_uniqueness() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let mut lib = Library::create(dir.path())?;
-        let mut a = lib.save_entry(serde_json::from_value(
-            serde_json::json!({"id":-1,"revision":0,"kind":"category","name":"Old","slug":"old"}),
-        )?)?;
-        let card = lib.save(Part {
-            id: -1,
-            name: "Sensor".into(),
-            category: a.name.clone(),
-            slug: "sensor".into(),
-            ..Default::default()
-        })?;
-        assert!(
-            lib.save_entry(Entry {
-                id: -1,
-                revision: 0,
-                name: "Other".into(),
-                ..a.clone()
-            })
-            .is_err()
-        );
-        assert!(
-            lib.save(Part {
-                id: -1,
-                revision: 0,
-                name: "Second".into(),
-                ..card.clone()
-            })
-            .is_err()
-        );
-        a.name = "New".into();
-        lib.save_entry(a)?;
-        assert_eq!(lib.cards()?[0].category, "New");
-        assert_eq!(lib.cards()?[0].revision, 2);
-        assert!(lib.save(card).is_err());
-        Ok(())
-    }
-    #[test]
-    fn matching_names_keep_branches_independent() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let mut lib = Library::create(dir.path())?;
-        let category = |name: &str, parent: Option<i64>| -> Result<Entry> {
-            Ok(serde_json::from_value(
-                serde_json::json!({"id":-1,"revision":0,"kind":"category","name":name,"parent":parent,"fields":["Size"]}),
-            )?)
-        };
-        let a = lib.save_entry(category("A", None)?)?;
-        let b = lib.save_entry(category("B", None)?)?;
-        assert!(lib.save_entry(category("a", None)?).is_err());
-        let left = lib.save_entry(category("Тест", Some(a.id))?)?;
-        let right = lib.save_entry(category("Тест", Some(b.id))?)?;
-        assert_ne!(left.category_key(), right.category_key());
-        assert!(lib.save_entry(category("тест", Some(a.id))?).is_err());
-        let mut duplicate = right.clone();
-        duplicate.fields.push("size".into());
-        assert!(lib.save_entry(duplicate).is_err());
-        let revisions = lib
-            .entries()?
-            .iter()
-            .map(|e| (e.id, e.revision))
-            .collect::<Vec<_>>();
-        assert!(
-            lib.move_category(right.id, Some(a.id), &[left.id, right.id], &revisions)
-                .is_err()
-        );
-        for row in [&left, &right] {
-            lib.save(Part {
-                id: -1,
-                name: row.category_key().clone(),
-                category: row.category_key().clone(),
-                ..Default::default()
-            })?;
-        }
-        assert_eq!(lib.category_fields()?.len(), 4);
-        lib.save_entry(Entry {
-            name: "Renamed".into(),
-            ..right
-        })?;
-        let cards = lib.parts()?;
-        assert!(
-            cards
-                .iter()
-                .any(|p| p.name == "Тест" && p.category == "Тест")
-        );
-        assert!(
-            cards
-                .iter()
-                .any(|p| p.name != "Тест" && p.category == "Renamed")
-        );
-        Ok(())
-    }
-    #[test]
-    fn category_moves_are_atomic_and_keep_descendants_and_ranks() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let mut lib = Library::create(dir.path())?;
-        let create = |name: &str, parent: Option<i64>| -> Result<Entry> {
-            Ok(serde_json::from_value(
-                serde_json::json!({"id":-1,"revision":0,"kind":"category","name":name,"parent":parent}),
-            )?)
-        };
-        let a = lib.save_entry(create("A", None)?)?.id;
-        let b = lib.save_entry(create("B", None)?)?.id;
-        let c = lib.save_entry(create("C", Some(a))?)?.id;
-        let rev = [(a, 1), (b, 1), (c, 1)];
-        assert!(lib.move_category(a, Some(c), &[a], &rev).is_err());
-        assert!(lib.move_category(a, None, &[a, a], &rev).is_err());
-        assert!(lib.move_category(a, Some(999), &[a], &rev).is_err());
-        lib.move_category(a, Some(b), &[a], &rev)?;
-        assert!(lib.move_category(a, None, &[a, b], &rev).is_err());
-        let rows = categories(&lib.db)?;
-        assert_eq!(lineage(&rows, &rows[&c])?.len(), 3);
-        lib.move_category(a, None, &[b, a], &[(a, 2), (b, 1), (c, 1)])?;
-        drop(lib);
-        let mut lib = Library::open(dir.path())?;
-        let rows = categories(&lib.db)?;
-        assert_eq!(rows[&b].category_order, 1);
-        assert_eq!(rows[&a].parent, None);
-        assert_eq!(rows[&c].parent, Some(a));
-        let mut edit = rows[&a].clone();
-        edit.category_order = 0;
-        assert_eq!(lib.save_entry(edit)?.category_order, 2);
-        Ok(())
-    }
-    #[test]
-    fn batch_notes_roll_back_and_timestamps_are_authoritative() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let mut lib = Library::create(dir.path())?;
-        let note: Entry = serde_json::from_value(
-            serde_json::json!({"id":-1,"revision":0,"kind":"note","name":"one","createdAt":1}),
-        )?;
-        let mut pair = lib.save_notes(vec![
-            note.clone(),
-            Entry {
-                name: "two".into(),
-                ..note
-            },
-        ])?;
-        let created = pair[0].created_at.unwrap();
-        assert!(created > 1);
-        pair[0].created_at = Some(1);
-        pair[0].notes = "new".into();
-        pair[1].revision = 0;
-        assert!(lib.save_notes(pair.clone()).is_err());
-        assert!(lib.entries()?.iter().all(|e| e.revision == 1));
-        pair[1].revision = 1;
-        let saved = lib.save_notes(pair)?;
-        assert_eq!(saved[0].created_at, Some(created));
-        assert!(saved[0].updated_at.unwrap() >= created);
-        assert_eq!(saved[0].notes, "new");
-        Ok(())
-    }
-    #[test]
-    fn note_order_survives_reopen_and_edits_and_rejects_stale_lists() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let mut lib = Library::create(tmp.path())?;
-        let note = |name: &str| -> Result<Entry> {
-            Ok(serde_json::from_value(
-                serde_json::json!({"id":-1,"revision":0,"kind":"note","name":name}),
-            )?)
-        };
-        let a = lib.save_entry(note("A")?)?;
-        let b = lib.save_entry(note("B")?)?;
-        assert_eq!(lib.entries()?[0].id, b.id);
-        let order = [(a.id, 1), (b.id, 1)];
-        assert!(lib.reorder_notes(&order[..1]).is_err());
-        assert!(lib.reorder_notes(&[order[0], order[0]]).is_err());
-        lib.reorder_notes(&order)?;
-        drop(lib);
-        let mut lib = Library::open(tmp.path())?;
-        assert!(lib.reorder_notes(&order).is_err());
-        assert!(lib.save_entry(a.clone()).is_err());
-        let mut first = lib.entries()?.remove(0);
-        assert_eq!(first.id, a.id);
-        first.notes = "Edited".into();
-        first.note_order = 100;
-        lib.save_entry(first)?;
-        let c = lib.save_entry(note("C")?)?;
-        assert!(lib.reorder_notes(&[(b.id, 2), (a.id, 3)]).is_err());
-        let rows = lib.entries()?;
-        assert_eq!(
-            rows.iter().map(|row| row.id).collect::<Vec<_>>(),
-            [c.id, a.id, b.id]
-        );
-        assert_eq!(rows[1].notes, "Edited");
-        Ok(())
-    }
-    #[test]
-    fn custom_status_lists_preserve_order_and_require_a_default() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let mut lib = Library::create(tmp.path())?;
-        for name in ["projects", "components"] {
-            let mut list: Entry = serde_json::from_value(
-                serde_json::json!({"id":-1,"revision":0,"kind":"reference","name":name}),
-            )?;
-            assert!(lib.save_entry(list.clone()).is_err());
-            list.fields = vec!["Review".into(), "Active".into()];
-            lib.save_entry(list)?;
-        }
-        drop(lib);
-        let entries = Library::open(tmp.path())?.entries()?;
-        assert_eq!(entries.len(), 2);
-        assert!(entries.iter().all(|e| e.fields == ["Review", "Active"]));
-        Ok(())
-    }
-    #[test]
-    fn category_inheritance_and_cycles() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let mut lib = Library::create(dir.path())?;
-        let root=lib.save_entry(serde_json::from_value(serde_json::json!({"id":-1,"revision":0,"kind":"category","name":"Root","fields":["A"]}))?)?;
-        let child = lib.save_entry(Entry {
-            id: -1,
-            revision: 0,
-            parent: Some(root.id),
-            name: "Child".into(),
-            fields: vec!["B".into()],
-            ..root.clone()
-        })?;
-        let leaf = lib.save_entry(Entry {
-            id: -1,
-            revision: 0,
-            parent: Some(child.id),
-            name: "Leaf".into(),
-            fields: vec!["A".into(), "C".into()],
-            ..root.clone()
-        })?;
-        for parent in [root.id, leaf.id, 500] {
-            assert!(
-                lib.save_entry(Entry {
-                    parent: Some(parent),
-                    ..root.clone()
-                })
-                .is_err()
-            );
-        }
-        assert_eq!(lib.category_fields()?["Leaf"], ["A", "B", "C"]);
-        let target = tempfile::tempdir()?;
-        let archive = lib.archive(target.path())?;
-        let restored = Library::open(&crate::archive::restore(&archive, target.path())?)?;
-        assert_eq!(restored.category_fields()?, lib.category_fields()?);
-        lib.save_entry(Entry {
-            parent: None,
-            ..child
-        })?;
-        assert_eq!(lib.category_fields()?["Leaf"], ["B", "A", "C"]);
-        Ok(())
-    }
-    #[test]
-    fn purchase_copies_preserve_prices_and_post_combined_quantity_once() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let mut lib = Library::create(tmp.path())?;
-        let part = lib.save(Part {
-            id: -1,
-            name: "Demo".into(),
-            category: "Test".into(),
-            ..Default::default()
-        })?;
-        let mut order: Entry = serde_json::from_value(
-            serde_json::json!({"kind":"purchase","id":-1,"name":"Test","revision":0,"status":"Packed","lines":[{"component":part.id,"quantity":2,"amount":50,"currency":"UAH","rate":10000}]}),
-        )?;
-        assert!(lib.save_entry(order.clone()).is_err());
-        let mut list: Entry = serde_json::from_value(
-            serde_json::json!({"id":-1,"name":"purchases","kind":"reference","revision":0,"fields":["Received"]}),
-        )?;
-        assert!(lib.save_entry(list.clone()).is_err());
-        list.fields = vec!["Packed".into()];
-        let mut list = lib.save_entry(list)?;
-        order.lines.push(Line {
-            quantity: 3,
-            amount: 70,
-            seller_url: "https://example.com".into(),
-            ..order.lines[0].clone()
-        });
-        order = lib.save_entry(order)?;
-        list.fields = vec!["Shipped".into()];
-        lib.save_entry(list)?;
-        order = lib.save_entry(order)?;
-        order.status = "in_transit".into();
-        order = lib.save_entry(order)?;
-        assert_eq!(lib.cards()?[0].stock, 0);
-        order.status = "received".into();
-        order = lib.save_entry(order)?;
-        assert_eq!(lib.cards()?[0].stock, 5);
-        order = lib.save_entry(order)?;
-        assert_eq!(lib.cards()?[0].stock, 5);
-        let stored = lib
-            .entries()?
-            .into_iter()
-            .find(|e| e.id == order.id)
-            .unwrap();
-        assert_eq!(stored.lines[1].amount, 70);
-        assert_eq!(stored.lines[1].seller_url, "https://example.com");
-        order.lines.remove(0);
-        lib.save_entry(order)?;
-        assert_eq!(lib.cards()?[0].stock, 3);
-        Ok(())
-    }
-    #[test]
-    fn receiving_planning_spending_and_reversals() -> Result<()> {
-        let db = Connection::open_in_memory()?;
-        initialize(&db)?;
-        let mut lib = Library {
-            db,
-            root: Default::default(),
-        };
-        let part = lib.save(Part {
-            id: -1,
-            name: "A".into(),
-            category: "C".into(),
-            ..Default::default()
-        })?;
-        let base: Entry = serde_json::from_value(
-            serde_json::json!({"id":-1,"revision":0,"name":"Kit","kind":"project","lines":[{"component":part.id,"quantity":3,"currency":"UAH","rate":10000}]}),
-        )?;
-        let project = lib.save_entry(base.clone())?;
-        let order = lib.save_entry(Entry {
-            kind: Kind::Purchase,
-            status: "ordered".into(),
-            ..base.clone()
-        })?;
-        assert_eq!(lib.parts()?[0].stock, 0);
-        let received = lib.save_entry(Entry {
-            status: "received".into(),
-            ..order.clone()
-        })?;
-        assert!(lib.save_entry(order).is_err());
-        assert_eq!(lib.parts()?[0].stock, 3);
-        let expense = lib.save_entry(Entry {
-            kind: Kind::Expense,
-            project: Some(project.id),
-            ..base
-        })?;
-        assert!(
-            lib.save_entry(Entry {
-                status: "ordered".into(),
-                ..received
-            })
-            .is_err()
-        );
-        assert_eq!(lib.parts()?[0].stock, 0);
-        let other = lib.save_entry(Entry {
-            name: "Other".into(),
-            id: -1,
-            revision: 0,
-            ..project
-        })?;
-        let mut revised = expense;
-        revised.project = Some(other.id);
-        revised.notes = "Correction".into();
-        revised.lines[0].quantity = 4;
-        assert!(lib.save_entry(revised.clone()).is_err());
-        assert_eq!(lib.parts()?[0].stock, 0);
-        assert_ne!(
-            lib.entries()?
-                .into_iter()
-                .find(|e| e.id == revised.id)
-                .unwrap()
-                .project,
-            revised.project
-        );
-        revised.lines[0].quantity = 2;
-        let saved = lib.save_entry(revised)?;
-        let stored = lib
-            .entries()?
-            .into_iter()
-            .find(|e| e.id == saved.id)
-            .unwrap();
-        assert_eq!(stored.project, Some(other.id));
-        assert_eq!(stored.notes, "Correction");
-        lib.save_entry(stored)?;
-        assert_eq!(lib.parts()?[0].stock, 1);
-        assert_eq!(lib.save(lib.parts()?.remove(0))?.stock, 1);
-        Ok(())
-    }
-}
+mod tests;

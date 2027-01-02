@@ -28,7 +28,10 @@ fn parse(rows: Vec<Quote>) -> Option<Rates> {
                 return None;
             }
             date = row.exchangedate;
-            values.insert(row.cc, (row.rate * 10000.).round() as i64);
+            let rate = (row.rate * 10000.).round() as i64;
+            if values.insert(row.cc, rate).is_some_and(|old| old != rate) {
+                return None;
+            }
         }
     }
     (values.len() == 3).then_some(Rates {
@@ -110,25 +113,23 @@ fn parse_cash(html: &str) -> Option<i64> {
         .then_some((value * 10000.).round() as i64)
 }
 
-#[tauri::command]
-pub async fn cash_rate(currency: String) -> Result<i64, String> {
+pub fn cash_rate(currency: String) -> Result<i64, String> {
     let url = match currency.as_str() {
         "USD" => "https://minfin.com.ua/currency/converter/",
         "EUR" => "https://minfin.com.ua/currency/converter/eur-uah/",
         _ => return Err("Unsupported currency".into()),
     };
     let unavailable = |_: reqwest::Error| "Minfin unavailable".to_string();
-    let response = reqwest::Client::builder()
+    let response = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()
         .map_err(unavailable)?
         .get(url)
         .send()
-        .await
         .map_err(unavailable)?
         .error_for_status()
         .map_err(unavailable)?;
-    let page = response.text().await.map_err(unavailable)?;
+    let page = response.text().map_err(unavailable)?;
     parse_cash(&page).ok_or("Minfin rate unavailable".into())
 }
 
@@ -144,12 +145,59 @@ fn parses_cash_quote_only_from_average_row() {
 #[test]
 #[ignore = "Requires public exchange-rate providers"]
 fn live_rate_providers() -> Result<(), String> {
+    for currency in ["USD", "EUR"] {
+        assert!(cash_rate(currency.into())? > 0);
+    }
     tauri::async_runtime::block_on(async {
         let quote = fetch().await?;
         assert_eq!(quote.values.len(), 3);
-        for currency in ["USD", "EUR"] {
-            assert!(cash_rate(currency.into()).await? > 0);
-        }
+
         Ok(())
     })
+}
+
+#[test]
+fn reject_inconsistent_daily_quotes() {
+    let quotes = || {
+        [("USD", 42.0), ("EUR", 47.0), ("CNY", 5.75)]
+            .map(|(cc, rate)| Quote {
+                cc: cc.into(),
+                rate,
+                exchangedate: "07.01.2027".into(),
+            })
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    let mut missing = quotes();
+    missing.pop();
+    assert!(parse(missing).is_none(), "incomplete day");
+    let mut mixed = quotes();
+    mixed[0].exchangedate = "06.01.2027".into();
+    assert!(parse(mixed).is_none(), "mixed trading days");
+    let mut repeated = quotes();
+    repeated.push(Quote {
+        cc: "USD".into(),
+        rate: 42.0,
+        exchangedate: "07.01.2027".into(),
+    });
+    assert_eq!(parse(repeated).unwrap().values["USD"], 420000);
+    let mut conflicting = quotes();
+    conflicting.push(Quote {
+        cc: "USD".into(),
+        rate: 40.0,
+        exchangedate: "07.01.2027".into(),
+    });
+    assert!(
+        parse(conflicting).is_none(),
+        "conflicting USD quotes must not silently replace one another"
+    );
+}
+
+#[test]
+fn malformed_cash_quotes_never_fall_through_to_another_cell() {
+    for invalid in ["", "NaN", "inf", "-42", "100001", "0.00001", "41,00 USD"] {
+        let html = format!("Средний курс в обменниках</td><td>{invalid}</td><td>42.00</td>");
+        assert_eq!(parse_cash(&html), None, "{invalid}");
+    }
+    assert_eq!(cash_rate("GBP".into()).unwrap_err(), "Unsupported currency");
 }

@@ -1,0 +1,241 @@
+.journalPreview {
+    display: grid;
+    grid-template-columns: minmax(260px, 34%) minmax(0, 1fr);
+    gap: clamp(18px, 3vw, 48px);
+    width: 100%;
+    min-width: 0;
+    align-items: start;
+}
+.splitPane > .journalPreview {
+    padding: 12px var(--pad);
+    align-items: stretch;
+    min-height: 0;
+}
+.journalPreview > * {
+    min-width: 0;
+    min-height: 0;
+    overflow-wrap: anywhere;
+}
+.previewRail {
+    padding: 12px;
+    background: var(--panel);
+    border-radius: 16px;
+    max-height: calc(100dvh - 200px);
+}
+.previewRail .mantine-ScrollArea-viewport {
+    max-height: inherit;
+}
+.previewRail button {
+    display: flex;
+    align-items: center;
+    text-align: left;
+    width: 100%;
+    gap: 12px;
+    min-height: 78px;
+    padding: 12px;
+    border-radius: 10px;
+}
+.previewRail button:hover {
+    background: var(--surface);
+}
+.previewRail button[aria-pressed="true"] {
+    background: var(--surface);
+    box-shadow:
+        inset 3px 0 var(--edge),
+        0 1px 4px #0000000b;
+}
+.previewRail button > span:not(.photo) {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    flex: 1;
+}
+.previewRail button > span:last-child {
+    flex: 0 0 auto;
+    max-width: 45%;
+    text-align: right;
+    justify-items: end;
+}
+.previewRail button b,
+.previewRail button small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+}
+.previewRail .photo,
+.positionJournal .photo,
+.previewLines .photo {
+    width: 40px;
+    height: 40px;
+}
+.previewBody .mantine-Stack-root {
+    padding: 14px 8px;
+}
+.previewBody h2,
+.positionSummary h2 {
+    font-size: 26px;
+    margin-top: 8px;
+}
+.previewProgress progress {
+    width: 100%;
+    accent-color: var(--good);
+    height: 9px;
+}
+.previewLines > div,
+.positionSummary dl > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 60px;
+    border-bottom: 1px solid var(--line);
+    padding: 8px 4px;
+}
+.previewLines[data-project="true"] > div {
+    display: grid;
+    grid-template-columns: minmax(0, 2.5fr) 1fr 0.8fr 0.7fr 1fr;
+}
+.previewLines .identity {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.previewLines .lineHead {
+    min-height: 36px;
+    color: var(--muted);
+    font-size: 13px;
+}
+.previewLines strong {
+    color: var(--low);
+}
+.previewLines svg {
+    color: var(--good);
+}
+.positionSummary .photo {
+    width: 110px;
+}
+.positionSummary dd {
+    text-align: right;
+    font-weight: 600;
+}
+.positionSummary dl > div:last-child {
+    font-size: 20px;
+}
+.positionJournal th {
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 13px;
+}
+.positionJournal td,
+.positionJournal th {
+    padding: 10px 14px;
+    overflow-wrap: anywhere;
+}
+.positionJournal button {
+    min-height: 36px;
+    text-align: left;
+}
+.positionJournal td:last-child button {
+    width: 100%;
+    justify-content: space-between;
+}
+.positionJournal button[aria-expanded="true"] svg {
+    transform: rotate(90deg);
+}
+.positionJournal button:hover {
+    color: var(--info);
+}
+.itemList .offers {
+    padding: 8px 16px;
+    align-items: center;
+}
+.itemList .offers .photo {
+    width: 42px;
+}
+.itemList .offerPrices {
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+}
+@media (max-width: 1080px) {
+    .journalPreview {
+        grid-template-columns: minmax(220px, 32%) minmax(0, 1fr);
+        gap: 14px;
+    }
+    .previewRail {
+        padding: 6px;
+    }
+    .previewRail button {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .previewRail button > span:last-child {
+        max-width: 100%;
+    }
+    .previewLines[data-project="true"] .identity {
+        flex-wrap: wrap;
+    }
+}
+@media (max-width: 760px) {
+    .journalPreview {
+        grid-template-columns: 1fr;
+    }
+    .previewRail {
+        max-height: 240px;
+    }
+}
+
+@media (min-width: 1100px) {
+    .journalPreview {
+        gap: 43px;
+        grid-template-columns: 36.23% minmax(0, 1fr);
+    }
+    .splitPane > .journalPreview {
+        padding-block: 0;
+    }
+    .journalPreview[data-kind="project"] {
+        padding-top: 2px;
+        grid-template-columns: 33.46% minmax(0, 1fr);
+    }
+    .journalPreview[data-kind="purchase"] {
+        grid-template-columns: 38.53% minmax(0, 1fr);
+        gap: 42px;
+    }
+    .previewRail {
+        max-height: calc(100dvh - 180px);
+    }
+    .previewRail button {
+        min-height: 86px;
+    }
+    .journalPreview[data-kind="expense"] {
+        margin-top: 3px;
+    }
+    .journalPreview[data-kind="expense"] .previewRail {
+        padding: 13px;
+        min-height: min(627px, calc(100dvh - 223px));
+    }
+    .journalPreview[data-kind="expense"] .previewRail button {
+        min-height: 73px;
+    }
+}
+
+@media (min-width: 1100px) {
+    .workspace .itemList {
+        margin-top: 28px;
+    }
+    .itemFilters {
+        min-height: 40px;
+        margin-bottom: 14px;
+    }
+    .itemList .journalPreview {
+        grid-template-columns: 38.53% minmax(0, 1fr);
+        gap: 50px;
+    }
+    .itemList .previewRail button {
+        min-height: 61px;
+        padding-block: 8px;
+        margin-bottom: 7px;
+    }
+    .positionJournal td {
+        height: 59px;
+        padding-block: 6px;
+    }
+}

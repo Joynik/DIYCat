@@ -1,0 +1,430 @@
+.preferences {
+    padding: 0;
+    container-type: inline-size;
+}
+.preferences > .mantine-Tabs-root {
+    display: grid;
+    grid-template-columns: 254px minmax(0, 1fr);
+    min-height: 100dvh;
+    align-items: start;
+}
+.preferences > .mantine-Tabs-root > .mantine-Tabs-list {
+    position: sticky;
+    top: 0;
+    grid-area: 1/1;
+    gap: 3px;
+    background: var(--panel);
+    padding: 34px 15px 0;
+    min-height: 100dvh;
+    align-content: start;
+    flex-wrap: nowrap;
+}
+.preferences .mantine-Tabs-list h1 {
+    font-size: 23px;
+    line-height: 27px;
+    margin: 0 10px 21px;
+}
+.preferences .mantine-Tabs-list > button {
+    height: 45px;
+    flex: none;
+    justify-content: start;
+    padding: 0 12px;
+    font-size: 15px;
+    border-radius: 10px;
+    gap: 12px;
+    border: 1px solid transparent;
+}
+.preferences .mantine-Tabs-tabSection {
+    margin: 0;
+}
+.preferences .mantine-Tabs-list > button[data-active] {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 700;
+    border-color: var(--line);
+}
+.preferences .mantine-Tabs-tab[data-active] svg {
+    color: var(--low);
+}
+.settingsFolder {
+    margin: auto 10px 0;
+    min-height: 78px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+.settingsFolder svg {
+    flex: none;
+}
+.settingsFolder strong {
+    display: block;
+    font-size: 15px;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.settingsFolder span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.preferences > .mantine-Tabs-root > .mantine-Tabs-panel {
+    grid-area: 1/2;
+    min-width: 0;
+    width: min(100% - 56px, 827px);
+    margin: 28px auto 45px;
+}
+.preferences h1 {
+    font-size: 32px;
+    line-height: 37px;
+}
+.settingsHint {
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 17px;
+    margin: 10px 0 20px;
+}
+.preferences h2,
+.backupOptions > b {
+    font-size: 19px;
+    line-height: 23px;
+}
+.optionGroup h2 {
+    margin: 0 0 12px;
+}
+.optionGroup + .optionGroup {
+    margin-top: 19px;
+}
+.optionRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 67px;
+    padding: 10px 0;
+    font-size: 16px;
+}
+.optionRow + .optionRow {
+    border-top: 1px solid var(--line);
+}
+.optionRow:has(.tones) {
+    min-height: 57px;
+}
+.optionGroup .optionRow:has(.tones) + .optionRow {
+    min-height: 66px;
+}
+.optionGroup + .optionGroup .optionRow:first-of-type {
+    min-height: 62px;
+}
+.optionRow small {
+    margin-top: 3px;
+}
+.optionRow > .mantine-Select-root {
+    width: 124px;
+}
+.preferences .mantine-SegmentedControl-root,
+.modes {
+    background: var(--panel);
+    border-radius: 11px;
+    padding: 5px;
+    align-self: flex-start;
+    min-height: 42px;
+}
+.preferences .optionRow .mantine-SegmentedControl-root {
+    align-self: center;
+}
+.preferences .mantine-SegmentedControl-label {
+    padding: 6px 12px;
+    font-weight: 400;
+}
+.preferences .mantine-SegmentedControl-label[data-active] {
+    font-weight: 700;
+}
+.modes,
+.tones {
+    display: flex;
+    gap: 2px;
+}
+.mode {
+    flex: 1;
+    display: flex;
+    min-width: 102px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 14px;
+}
+.mode[aria-pressed="true"] {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 3px #0001;
+    font-weight: 700;
+}
+.tones {
+    gap: 11px;
+}
+.tones button {
+    border-radius: 50%;
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    color: #181818;
+    padding: 0;
+}
+.tones button:hover {
+    outline: 1px solid var(--muted);
+    outline-offset: 2px;
+}
+.tones .customTone {
+    color: var(--ink);
+    border: 3px solid transparent;
+    background:
+        linear-gradient(var(--surface), var(--surface)) padding-box,
+        conic-gradient(#7ad, #b4f, #e77, #fd4, #5dc, #7ad) border-box;
+}
+.aboutApp {
+    margin: 50px 0 31px;
+    display: flex;
+    align-items: center;
+    gap: 26px;
+}
+.aboutApp h2 {
+    font-size: 31px;
+    line-height: 37px;
+    margin-bottom: 9px;
+}
+.aboutApp p,
+.aboutText {
+    font-size: 17px;
+}
+.aboutApp p {
+    color: var(--muted);
+}
+.aboutApp button {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    align-self: start;
+    margin-top: 10px;
+}
+.serviceGroups {
+    margin-top: 33px;
+}
+.serviceGroups .mantine-Accordion-item + .mantine-Accordion-item {
+    margin-top: 14px;
+}
+.serviceGroups .mantine-Accordion-control {
+    min-height: 66px;
+    padding-inline: 22px;
+}
+.serviceGroups .mantine-Accordion-item {
+    background: var(--panel);
+    border: 0;
+    border-radius: 13px;
+}
+.serviceGroups .mantine-Accordion-label {
+    padding: 0 18px 0 0;
+}
+.serviceGroups small {
+    font-size: 14px;
+}
+.preferences .referenceGroups .mantine-Accordion-item {
+    margin: 0;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+}
+.referenceGroups .mantine-Accordion-control {
+    min-height: 72px;
+    border-radius: 10px;
+}
+.referenceGroups .mantine-Accordion-control[data-active] {
+    min-height: 54px;
+}
+.referenceGroups .mantine-Accordion-control[data-active] .mantine-Accordion-label {
+    padding-block: 6px;
+}
+.referenceGroups .mantine-Accordion-control[data-active] small:not([data-dirty="true"]) {
+    display: none;
+}
+.importBox {
+    min-height: 244px;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 12px;
+    background: var(--panel);
+    border: 1px dashed var(--muted);
+    border-radius: 16px;
+}
+.importBox svg,
+.destination > svg {
+    color: var(--low);
+}
+@container (max-width:825px) {
+    .preferences > .mantine-Tabs-root {
+        grid-template-columns: 212px minmax(0, 1fr);
+    }
+    .preferences > .mantine-Tabs-root > .mantine-Tabs-panel {
+        width: calc(100% - 36px);
+    }
+    .preferences .mantine-Tabs-list > button {
+        padding: 0 6px;
+        gap: 7px;
+        font-size: 14px;
+    }
+}
+@container (max-width:620px) {
+    .preferences > .mantine-Tabs-root {
+        display: block;
+    }
+    .preferences > .mantine-Tabs-root > .mantine-Tabs-list {
+        position: static;
+        min-height: 0;
+        flex-flow: row wrap;
+        padding: 12px;
+    }
+    .optionRow {
+        flex-wrap: wrap;
+    }
+}
+.preferences .mantine-Tabs-tabLabel {
+    text-align: left;
+}
+.preferences .mantine-Tabs-tabSection[data-position="left"] {
+    margin-inline-end: 0;
+}
+@container (min-width:1137px) and (max-width:1190px) {
+    .preferences > .mantine-Tabs-root > .mantine-Tabs-panel {
+        margin-inline: 28px auto;
+    }
+}
+.destination {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    min-height: 88px;
+    padding-inline: 22px;
+}
+.destination .libraryPath {
+    flex: 1;
+    min-width: 0;
+}
+.destination .libraryPath small {
+    margin-top: 4px;
+}
+.preferences .librarySettings {
+    gap: 0;
+}
+.librarySettings {
+    container-type: inline-size;
+}
+.librarySelectors {
+    background: var(--panel);
+    padding: 0 22px;
+    border-radius: 16px;
+    margin-bottom: 24px;
+}
+.libraryChoice {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) minmax(160px, 35%);
+    align-items: center;
+    gap: 16px;
+    min-height: 85px;
+    padding-block: 14px;
+    font-size: 16px;
+}
+.libraryDropdown .mantine-Select-option {
+    font-size: 15px;
+    min-height: 40px;
+    overflow-wrap: anywhere;
+}
+.libraryDropdown .mantine-Select-option[aria-selected="true"] {
+    background: var(--wash);
+    font-weight: 600;
+}
+.librarySettings > .optionRow {
+    border-top: 1px solid var(--line);
+}
+.libraryChoice + .libraryChoice {
+    border-top: 1px solid var(--line);
+}
+.libraryChoice small {
+    font-size: 14px;
+    margin-top: 4px;
+}
+.libraryChoice .mantine-Select-input {
+    height: 42px;
+    font-size: 15px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    background: var(--surface);
+}
+.librarySymbol {
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    width: 38px;
+    height: 38px;
+    color: var(--low);
+    background: var(--wash);
+}
+.libraryChoice + .libraryChoice .librarySymbol {
+    background: var(--surface);
+    color: var(--muted);
+}
+.preferences .librarySettings > h2 {
+    margin: 48px 0 11px;
+}
+@container (max-width:600px) {
+    .libraryChoice {
+        grid-template-columns: 38px minmax(0, 1fr);
+        gap: 10px;
+    }
+    .libraryChoice .mantine-Select-root {
+        grid-column: 1/-1;
+    }
+}
+.preferences .backupOptions {
+    gap: 0;
+}
+.backupOptions > .destination {
+    margin: 12px 0 18px;
+}
+.backupOptions .mantine-Switch-label {
+    font-weight: 700;
+    font-size: 15px;
+}
+.backupOptions > .mantine-Switch-root .mantine-Switch-body {
+    min-height: 56px;
+    align-items: center;
+}
+.backupOptions .mantine-NumberInput-root {
+    width: 40px;
+}
+.backupOptions .mantine-NumberInput-input {
+    text-align: center;
+    font-weight: 700;
+}
+.backupOptions .optionRow:last-of-type {
+    border-bottom: 1px solid var(--line);
+}
+.backupOptions > .mantine-Group-root:last-of-type {
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+}
+.backupInfo {
+    display: grid;
+    grid-template-columns: auto 1fr auto 1fr;
+    gap: 24px;
+    font-size: 15px;
+    margin-bottom: 38px;
+}
+.backupInfo span {
+    color: var(--muted);
+}

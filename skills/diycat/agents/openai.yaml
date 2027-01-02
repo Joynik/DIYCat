@@ -1,4 +1,4 @@
 interface:
-  display_name: "DIYCat"
-  short_description: "Find components and preview local catalog edits"
-  default_prompt: "Use $diycat to check my local catalog connection and list up to ten category keys without saving anything."
+    display_name: "DIYCat"
+    short_description: "Manage DIYCat libraries, inventory, documents and settings"
+    default_prompt: "Use $diycat to check my local catalog connection and list up to ten category keys without saving anything."

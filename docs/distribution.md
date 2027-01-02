@@ -2,9 +2,18 @@
 
 ## Install and update
 
-Once the Homebrew tap contains the first release, install DIYCat with this command.
+For a direct installation, extract the ZIP or mount the disk image. Copy `DIYCat.app` into
+`/Applications`. To update, quit DIYCat and replace the app bundle. Keep the library folder
+separate. Verify the installed executable with this command.
 
 ```sh
+/Applications/DIYCat.app/Contents/MacOS/diycat --help
+```
+
+For a Homebrew installation, confirm that the tap offers the cask before installing.
+
+```sh
+brew info --cask joynik/tap/diycat
 brew install --cask joynik/tap/diycat
 ```
 
@@ -12,7 +21,7 @@ The cask installs `DIYCat.app` and links the bundled `diycat` command. It remove
 quarantine attribute from the installed app. The build uses an ad hoc signature and has no Apple
 notarization.
 
-For subsequent releases, wait for the Homebrew workflow to finish, then run both commands.
+To update a Homebrew installation, run both commands.
 
 ```sh
 brew update
@@ -26,8 +35,7 @@ Tag → Tests and build → DMG verification → GitHub Release → Joynik/homeb
 ```
 
 1. Set the version in `src-tauri/Cargo.toml` and update `src-tauri/Cargo.lock`.
-2. Move the unreleased changes in `CHANGELOG.md` under a dated heading such as
-   `## 0.1.0 — 2026-12-14`.
+2. Move the pending entries in `CHANGELOG.md` under the dated release heading.
 3. Verify the build, commit the changes and obtain approval to publish.
 4. Push `main` and the matching `MAJOR.MINOR.PATCH` tag without a leading `v`.
 
@@ -42,8 +50,8 @@ matches the latest stable release. It reads the SHA-256 digest for
 `DIYCat-<version>-macos-arm64.dmg` from GitHub and pushes the changes over SSH to `main` in
 `Joynik/homebrew-tap`.
 
-On the first release, the workflow creates `Casks/diycat.rb`, lists DIYCat in the tap README and
-excludes it from the daily third-party package updater.
+The workflow maintains `Casks/diycat.rb`, lists DIYCat in the tap README and excludes it from the
+daily third-party package updater.
 
 The tap grants write access to the **DIYCat release updater** deploy key. The DIYCat repository
 stores the private key in the `HOMEBREW_TAP_SSH_KEY` Actions secret. Limit workflow edits and tag
@@ -57,10 +65,10 @@ creates a commit only when files change.
 
 If a tag exists but GitHub Actions shows no run, check that the workflow is active and the tagged
 commit includes the manual trigger. After approval to publish, run the workflow against that tag.
-Replace the example version with the exact tag. A branch reference skips the build.
+Set `tag` to the exact published tag. A branch reference skips the build.
 
 ```sh
-gh workflow run build-macos.yml --repo Joynik/DIYCat --ref 0.2.0
+gh workflow run build-macos.yml --repo Joynik/DIYCat --ref "$tag"
 ```
 
 Keep the existing tag in place. If a run already exists, inspect that run before retrying.

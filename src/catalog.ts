@@ -1,3 +1,4 @@
+import type { CardAssets } from "./cardAssets";
 import schema from "./demo-categories.json";
 export const categories = Object.keys(schema);
 export const bins = Array.from(
@@ -37,7 +38,7 @@ export const blank = {
     photos: [] as string[],
     interfaces: [] as string[],
 };
-export type Part = typeof blank;
+export type Part = typeof blank & CardAssets;
 export function duplicatePart(source: Part): Part {
     return {
         ...source,
@@ -48,6 +49,8 @@ export function duplicatePart(source: Part): Part {
         slug: "",
         stock: 0,
         photos: [],
+        ...(source.crops && { crops: [] }),
+        ...(source.documents && { documents: [] }),
         favorite: false,
         signBefore: { ...source.signBefore },
         signAfter: { ...source.signAfter },
@@ -100,11 +103,13 @@ export function matches(
         (!status || status === p.status) &&
         (!activity || p.active === (activity === "Active")) &&
         (!stock ||
-            (stock === "Available"
-                ? p.stock > 0
-                : stock === "Low stock"
-                  ? p.stock > 0 && p.stock < 5
-                  : p.stock === 0)) &&
+            (stock === "Healthy"
+                ? p.stock >= 5
+                : stock === "Available"
+                  ? p.stock > 0
+                  : stock === "Low stock"
+                    ? p.stock > 0 && p.stock < 5
+                    : p.stock === 0)) &&
         [p.name, p.model, p.maker, p.article, p.location, p.full, p.category]
             .join(" ")
             .toLowerCase()
@@ -139,4 +144,19 @@ export function sortCards(cards: Part[], field: string, descending: boolean) {
         return (descending ? -order : order) || b.id - a.id;
     });
     return sorted;
+}
+
+// Catalog snapshots are immutable. Drop the index along with its source snapshot.
+const indexes = new WeakMap<Part[], ReadonlyMap<number, Part>>();
+export function partIndex(parts: Part[]) {
+    const existing = indexes.get(parts);
+    if (existing) {
+        return existing;
+    }
+    const index = new Map<number, Part>();
+    for (const p of parts) {
+        index.set(p.id, p);
+    }
+    indexes.set(parts, index);
+    return index;
 }

@@ -1,4 +1,6 @@
+import type { CardAssets } from "./cardAssets";
 import type { Part } from "./catalog";
+import type { Organizer } from "./organizers";
 import type { Rules } from "./specs";
 export type Kind = "project" | "purchase" | "expense" | "category" | "note" | "reference";
 export const sections: Record<number, Kind> = {
@@ -55,7 +57,11 @@ export function emptyEntry(kind: Kind) {
         lines: [] as Line[],
     };
 }
-export type Entry = ReturnType<typeof emptyEntry> & { categoryKey?: string };
+export type Entry = ReturnType<typeof emptyEntry> &
+    CardAssets & {
+        categoryKey?: string;
+        organizers?: Organizer[];
+    };
 export function categoryKey(row: { name: string; categoryKey?: string }) {
     return row.categoryKey ?? row.name;
 }
@@ -90,8 +96,9 @@ export function applyMovement(
         next.kind !== "purchase" &&
         next.kind !== "expense" &&
         !(next.kind === "reference" && next.name === "purchases")
-    )
+    ) {
         return parts;
+    }
     const amounts = new Map<number, number>();
     const receipts = receiptStages(entries);
     function add(record: Entry, sign: number, movement = delta(record, receipts)) {
@@ -123,10 +130,15 @@ export function applyMovement(
     });
 }
 export function lineKopecks(row: Line, rates?: Record<string, number>) {
-    if (typeof row.paid === "number" && (!rates?.[row.currency] || row.currency === "UAH")) {
-        return row.quantity * row.paid;
+    const quote = rates?.[row.currency];
+    const paid = typeof row.paid === "number" && (!quote || row.currency === "UAH");
+    const amount = paid ? row.paid! : row.amount;
+    const rate = paid ? 10000 : quote || row.rate;
+    if (![row.quantity, amount, rate].every((v) => Number.isSafeInteger(v) && v >= 0)) {
+        return Number.NaN;
     }
-    return Math.round((row.quantity * row.amount * (rates?.[row.currency] ?? row.rate)) / 10000);
+    const value = (BigInt(row.quantity) * BigInt(amount) * BigInt(rate) + 5000n) / 10000n;
+    return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : Number.NaN;
 }
 export function total(entry: Entry, rates?: Record<string, number>) {
     return entry.lines.reduce((sum, row) => sum + lineKopecks(row, rates), 0) / 100;
@@ -164,6 +176,12 @@ export function categoryPaths(entries: Entry[]) {
         return a.length - b.length;
     });
     return new Map(branches);
+}
+export function nestedBranches(rows: Entry[]) {
+    const parents = new Set(rows.map((row) => row.parent));
+    return new Set(
+        rows.filter((row) => row.parent !== null && parents.has(row.id)).map((row) => row.id),
+    );
 }
 export function categoryLabel(path: Entry[] | undefined) {
     return path?.map((row) => row.name).join(" › ");
@@ -204,6 +222,12 @@ export function reference(entries: Entry[], name: ReferenceKey, fallback: string
     return entries.find((e) => e.kind === "reference" && e.name === name)?.fields ?? fallback;
 }
 
+export function filterChoices(configured: string[], used: string[]) {
+    const extras = Array.from(new Set(used.filter(Boolean)));
+    extras.sort();
+    return Array.from(new Set([...configured.filter(Boolean), ...extras]));
+}
+
 export function parseList(text: string) {
     const items = text
         .split(/\r?\n/)
@@ -215,7 +239,7 @@ export function parseList(text: string) {
         : items;
 }
 
-export const statusDefaults = {
+const statusDefaults = {
     components: ["Standard", "Archived"],
     purchases: ["ordered", "in_transit"],
     projects: ["idea", "planned", "in_progress", "completed", "archived"],
@@ -237,9 +261,9 @@ export function preferred(entries: Entry[], key: StatusKind | "separators") {
 export function purchaseStatuses(entries: Entry[], current?: string) {
     return Array.from(new Set([...statusOptions(entries, "purchases", current), "received"]));
 }
-export function copyPosition(lines: Line[], index: number) {
+export function copyPosition(lines: Line[], index: number, source = lines[index]) {
     const next = lines.slice();
-    next.splice(index + 1, 0, { ...lines[index], lineId: crypto.randomUUID() });
+    next.splice(index + 1, 0, { ...source, lineId: crypto.randomUUID() });
     return next;
 }
 
@@ -267,13 +291,24 @@ export function journalRows(
     rows: Entry[],
     projects: Map<number, string>,
     q: ReturnType<typeof journalDefaults>,
+    hidden?: Set<number>,
+    searchFields: "text" | "catalog" = "text",
 ) {
     const query = q.search.trim().toLowerCase();
     const filtered = rows.filter(
         (e) =>
+            (!!query || !!q.activity || !hidden?.has(e.id)) &&
             (!query ||
                 e.name.toLowerCase().includes(query) ||
-                (e.kind !== "category" && e.notes.toLowerCase().includes(query))) &&
+                (e.kind === "expense" &&
+                    projects
+                        .get(e.project ?? -1)
+                        ?.toLowerCase()
+                        .includes(query)) ||
+                (e.kind !== "category" &&
+                    (searchFields === "catalog" ? [e.group, e.number, e.notes] : [e.notes]).some(
+                        (field) => field.toLowerCase().includes(query),
+                    ))) &&
             (!q.activity || e.inactive === (q.activity === "inactive")) &&
             (!q.group || e.group === q.group) &&
             (!q.stage || e.status === q.stage) &&
@@ -317,7 +352,11 @@ export function journalRows(
     }
     const counts = new Map<string, number>();
     let positions = 0;
+    let active = 0;
     for (const e of filtered) {
+        if (!e.inactive) {
+            active++;
+        }
         positions += e.lines.length;
         if (e.status) {
             counts.set(e.status, (counts.get(e.status) ?? 0) + 1);
@@ -327,6 +366,7 @@ export function journalRows(
     const page = Math.min(pages, q.page);
     return {
         counts,
+        active,
         positions,
         total: filtered.length,
         page,
@@ -384,51 +424,75 @@ export function projectSnapshot(project: Entry) {
 
 export function overview(entries: Entry[]) {
     const projects = entries.filter((e) => e.kind === "project");
-    const stages = new Map(statusOptions(entries, "projects").map((key) => [key, 0]));
-    for (const row of projects) {
-        stages.set(row.status, (stages.get(row.status) ?? 0) + 1);
-    }
     const receipts = receiptStages(entries);
     const pending = entries.filter((e) => e.kind === "purchase" && !delta(e, receipts));
     pending.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
     return {
-        active: projects.filter((e) => !e.inactive).length,
-        stages,
+        projects: projects.length,
         pending: pending.length,
-        recent: pending.slice(0, 5),
+        pendingTotal: pending.reduce((sum, e) => sum + total(e), 0),
+        working: projects.filter((e) => !e.inactive && e.status === "in_progress"),
+        planned: projects.filter((e) => !e.inactive && e.status === "planned"),
+        recent: pending.slice(0, 4),
     };
 }
 
 export function treePage(matches: Entry[], paths: Map<string, Entry[]>) {
     const result = new Map<number, Entry>();
     for (const row of matches) {
-        if (row.id >= 0)
-            for (const node of paths.get(categoryKey(row)) ?? []) result.set(node.id, node);
+        if (row.id >= 0) {
+            for (const node of paths.get(categoryKey(row)) ?? []) {
+                result.set(node.id, node);
+            }
+        }
         result.set(row.id, row);
     }
     return Array.from(result.values());
 }
 export function categoryTotals(parts: Part[], paths: Map<string, Entry[]>) {
     const totals = new Map<number, number>();
-    for (const part of parts)
-        for (const node of paths.get(part.category) ?? [])
+    for (const part of parts) {
+        for (const node of paths.get(part.category) ?? []) {
             totals.set(node.id, (totals.get(node.id) ?? 0) + 1);
+        }
+    }
     return totals;
 }
 export function inventory(parts: Part[]) {
     const shortage: Part[] = [];
-    let units = 0,
+    let activeCards = 0,
+        units = 0,
         low = 0,
         empty = 0;
     for (const p of parts) {
         units += p.stock;
+        if (p.active) {
+            activeCards++;
+        }
         if (p.stock < 5 && p.active && (shortage.length < 5 || p.stock < shortage[4].stock)) {
             const i = shortage.findIndex((row) => row.stock > p.stock);
             shortage.splice(i < 0 ? shortage.length : i, 0, p);
-            if (shortage.length > 5) shortage.pop();
+            if (shortage.length > 5) {
+                shortage.pop();
+            }
         }
-        if (p.stock === 0) empty++;
-        else if (p.stock < 5) low++;
+        if (p.stock === 0) {
+            empty++;
+        } else if (p.stock < 5) {
+            low++;
+        }
     }
-    return { units, low, empty, shortage, available: parts.length - low - empty };
+    return { activeCards, units, low, empty, shortage, available: parts.length - low - empty };
+}
+
+export function projectStock(entry: Entry, index: ReadonlyMap<number, Part>) {
+    const needed = new Map<number, number>();
+    for (const line of entry.lines) {
+        needed.set(line.component, (needed.get(line.component) ?? 0) + line.quantity);
+    }
+    const missing = Array.from(needed, ([component, count]) => ({
+        component,
+        quantity: count - (index.get(component)?.stock ?? 0),
+    })).filter((line) => line.quantity > 0);
+    return { missing, ready: needed.size - missing.length, count: needed.size };
 }

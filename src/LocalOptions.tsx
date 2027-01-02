@@ -1,18 +1,9 @@
-import {
-    Avatar,
-    Button,
-    FileButton,
-    Group,
-    NumberInput,
-    Select,
-    SimpleGrid,
-    Stack,
-    TextInput,
-} from "@mantine/core";
-import { invoke } from "@tauri-apps/api/core";
+import { Button, Group, SegmentedControl, Select, Stack } from "@mantine/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import * as React from "react";
 
-import { desktop, type Preferences } from "./storage";
+import { FixedInput } from "./FixedInput";
+import { type Preferences } from "./storage";
 import type { Translate } from "./ui";
 const currencies = ["UAH", "USD", "EUR"];
 export type LocalProps = {
@@ -23,39 +14,54 @@ export type LocalProps = {
 function RateField({ prefs, pref, t, code }: { code: "usd" | "eur" } & LocalProps) {
     const [busy, set] = React.useState(false);
     const [error, fail] = React.useState(false);
-    const input = React.useCallback(
-        (v: string | number) => pref({ [code]: Math.round(Number(v) * 10000) }),
+    const active = React.useRef(false);
+    React.useLayoutEffect(() => {
+        active.current = true;
+        return () => {
+            active.current = false;
+        };
+    }, []);
+    const setRate = React.useCallback(
+        (rate: number, origin: string) => {
+            const source = rate ? origin + " · " + new Date().toLocaleDateString("sv-SE") : "";
+            pref({ [code]: rate, [code + "Source"]: source });
+        },
         [code, pref],
     );
+    const input = React.useCallback((v: number | null) => setRate(v ?? 0, "manual"), [setRate]);
     const fetch = React.useCallback(async () => {
         set(true);
         fail(false);
         try {
             const value = await invoke<number>("cash_rate", { currency: code.toUpperCase() });
-            pref({ [code]: value });
+            if (active.current) {
+                setRate(value, "Minfin");
+            }
         } catch {
             fail(true);
         } finally {
             set(false);
         }
-    }, [code, pref]);
+    }, [code, setRate]);
     return (
         <Group align="end">
-            <NumberInput
+            <FixedInput
+                optional
+                zeroIsEmpty
+                t={t}
                 flex={1}
                 label={code.toUpperCase() + " → UAH"}
-                min={0}
-                max={100000}
-                decimalScale={4}
+                limit={1000000000}
+                digits={4}
                 placeholder={t("Automatic", "Автоматически", "Автоматично")}
-                value={prefs[code] ? prefs[code] / 10000 : ""}
+                value={prefs[code] || null}
                 disabled={busy}
                 onChange={input}
                 error={
                     error ? t("Rate unavailable", "Курс недоступен", "Курс недоступний") : undefined
                 }
             />
-            {desktop && (
+            {isTauri() && (
                 <Button variant="default" loading={busy} onClick={fetch}>
                     Minfin · {code.toUpperCase()}
                 </Button>
@@ -64,10 +70,6 @@ function RateField({ prefs, pref, t, code }: { code: "usd" | "eur" } & LocalProp
     );
 }
 export function LocalOptions({ prefs, pref, t }: LocalProps) {
-    const name = React.useCallback(
-        (e: React.ChangeEvent<HTMLInputElement>) => pref({ [e.target.name]: e.target.value }),
-        [pref],
-    );
     const currency = React.useCallback(
         (value: string | null) => {
             if (value) {
@@ -76,115 +78,53 @@ export function LocalOptions({ prefs, pref, t }: LocalProps) {
         },
         [pref],
     );
-    const [error, fail] = React.useState(false);
-    const clear = React.useCallback(() => pref({ avatar: "" }), [pref]);
-    const upload = React.useCallback(
-        async (file: File | null) => {
-            if (!file) {
+    const [custom, setEditing] = React.useState(!!prefs.usd || !!prefs.eur);
+    const choices = React.useMemo(
+        () => [
+            { value: "auto", label: t("NBU", "НБУ", "НБУ") },
+            { value: "manual", label: t("Custom rates", "Свои курсы", "Власні курси") },
+        ],
+        [t],
+    );
+    const changeRates = React.useCallback(
+        (value: string | null) => {
+            if (!value) {
                 return;
             }
-            fail(false);
-            const url = URL.createObjectURL(file);
-            try {
-                if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-                    throw Error();
-                }
-                const image = new Image();
-                image.src = url;
-                await image.decode();
-                const canvas = document.createElement("canvas");
-                canvas.width = 160;
-                canvas.height = 160;
-                const context = canvas.getContext("2d");
-                if (!context) {
-                    throw Error();
-                }
-                const size = Math.min(image.width, image.height);
-                context.drawImage(
-                    image,
-                    (image.width - size) / 2,
-                    (image.height - size) / 2,
-                    size,
-                    size,
-                    0,
-                    0,
-                    160,
-                    160,
-                );
-                pref({ avatar: canvas.toDataURL("image/png") });
-            } catch {
-                fail(true);
-            } finally {
-                URL.revokeObjectURL(url);
+            setEditing(value === "manual");
+            if (value === "auto") {
+                pref({ usd: 0, eur: 0, usdSource: "", eurSource: "" });
             }
         },
         [pref],
     );
     return (
         <>
-            <section>
-                <h2>{t("Local profile", "Локальный профиль", "Локальний профіль")}</h2>
-                <Stack>
-                    <Group>
-                        <Avatar src={prefs.avatar || null} alt={prefs.first} />
-                        <FileButton onChange={upload} accept="image/png,image/jpeg,image/webp">
-                            {(props) => (
-                                <Button variant="default" {...props}>
-                                    {t("Choose avatar", "Выбрать аватар", "Вибрати аватар")}
-                                </Button>
-                            )}
-                        </FileButton>
-                        {prefs.avatar && (
-                            <Button variant="default" onClick={clear}>
-                                {t("Remove avatar", "Убрать аватар", "Прибрати аватар")}
-                            </Button>
+            <div className="optionRow">
+                <b>{t("Catalog currency", "Валюта каталога", "Валюта каталогу")}</b>
+                <SegmentedControl data={currencies} value={prefs.currency} onChange={currency} />
+            </div>
+            <div className="optionRow">
+                <div>
+                    <b>{t("Exchange rates", "Курсы валют", "Курси валют")}</b>
+                    <small>
+                        {t(
+                            "For new prices and comparisons",
+                            "Для новых цен и сравнения",
+                            "Для нових цін і порівняння",
                         )}
-                        {error && (
-                            <small>
-                                {t(
-                                    "Cannot read image",
-                                    "Не удалось открыть фото",
-                                    "Не вдалося відкрити фото",
-                                )}
-                            </small>
-                        )}
-                    </Group>
-                    <SimpleGrid cols={2}>
-                        <TextInput
-                            label={t("First name", "Имя", "Ім’я")}
-                            name="first"
-                            maxLength={150}
-                            value={prefs.first}
-                            onChange={name}
-                        />
-                        <TextInput
-                            label={t("Last name", "Фамилия", "Прізвище")}
-                            name="last"
-                            maxLength={150}
-                            value={prefs.last}
-                            onChange={name}
-                        />
-                    </SimpleGrid>
-                    <TextInput
-                        label={t("Email", "Электронная почта", "Електронна пошта")}
-                        type="email"
-                        name="email"
-                        maxLength={120}
-                        value={prefs.email}
-                        onChange={name}
-                    />
-                </Stack>
-            </section>
-            <section>
-                <h2>{t("Exchange rates", "Курсы валют", "Курси валют")}</h2>
+                    </small>
+                </div>
+                <Select
+                    aria-label={t("Exchange rates", "Курсы валют", "Курси валют")}
+                    data={choices}
+                    allowDeselect={false}
+                    value={custom ? "manual" : "auto"}
+                    onChange={changeRates}
+                />
+            </div>
+            {custom && (
                 <Stack>
-                    <Select
-                        label={t("Catalog currency", "Валюта каталога", "Валюта каталогу")}
-                        data={currencies}
-                        value={prefs.currency}
-                        allowDeselect={false}
-                        onChange={currency}
-                    />
                     <small>
                         {t(
                             "Clear a rate to use the NBU quote. Overrides apply to new prices and comparisons.",
@@ -195,7 +135,7 @@ export function LocalOptions({ prefs, pref, t }: LocalProps) {
                     <RateField code="usd" prefs={prefs} pref={pref} t={t} />
                     <RateField code="eur" prefs={prefs} pref={pref} t={t} />
                 </Stack>
-            </section>
+            )}
         </>
     );
 }

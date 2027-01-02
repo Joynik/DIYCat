@@ -1,5 +1,37 @@
 import type { Translate } from "./ui";
 const labels: Record<string, [string, string, string]> = {
+    remoteChanged: [
+        "Remote catalog changed. Reload before editing.",
+        "Удалённый каталог изменён. Обновите его перед правкой.",
+        "Віддалений каталог змінено. Оновіть його перед змінами.",
+    ],
+    provider: [
+        "Service unavailable. Check the connection and credentials.",
+        "Сервис недоступен. Проверьте подключение и ключи.",
+        "Сервіс недоступний. Перевірте підключення та ключі.",
+    ],
+    crop: ["Check the photo crop.", "Проверьте границы кадра.", "Перевірте межі кадру."],
+    document: [
+        "Check the document name, format, size and contents.",
+        "Проверьте имя, формат, размер и содержимое документа.",
+        "Перевірте назву, формат, розмір і вміст документа.",
+    ],
+    documentDestination: [
+        "Keep the file extension and save outside the library.",
+        "Сохраните файл вне библиотеки с исходным расширением.",
+        "Збережіть файл поза бібліотекою з початковим розширенням.",
+    ],
+    organizer: [
+        "Check the organizer dimensions and unique locations.",
+        "Проверьте размеры органайзера и уникальность мест хранения.",
+        "Перевірте розміри органайзера й унікальність місць зберігання.",
+    ],
+    date: ["Check the date.", "Проверьте дату.", "Перевірте дату."],
+    link: [
+        "Enter an HTTP or HTTPS link.",
+        "Введите ссылку HTTP или HTTPS.",
+        "Введіть посилання HTTP або HTTPS.",
+    ],
     noFile: [
         "File or folder not found. Check the drive and path.",
         "Файл или папка не найдены. Проверьте диск и путь.",
@@ -52,9 +84,9 @@ const labels: Record<string, [string, string, string]> = {
         "Запис змінився. Оновіть бібліотеку та перевірте зміни.",
     ],
     settings: [
-        "Check ~/.config/diycat/diycat.toml and restart DIYCat.",
-        "Проверьте ~/.config/diycat/diycat.toml и перезапустите DIYCat.",
-        "Перевірте ~/.config/diycat/diycat.toml і перезапустіть DIYCat.",
+        "Check ~/.config/diycat/settings.toml and restart DIYCat.",
+        "Проверьте ~/.config/diycat/settings.toml и перезапустите DIYCat.",
+        "Перевірте ~/.config/diycat/settings.toml і перезапустіть DIYCat.",
     ],
     backupLocation: [
         "Choose a backup folder outside the library.",
@@ -219,9 +251,9 @@ const labels: Record<string, [string, string, string]> = {
         "Введіть унікальний слаг із латинських літер, цифр, дефісів або підкреслень.",
     ],
     duplicate: [
-        "Check for duplicate names or articles and verify the slug.",
-        "Проверьте слаг, совпадения названий и артикулов.",
-        "Перевірте слаг, збіги назв та артикулів.",
+        "Check for duplicate names and verify the slug.",
+        "Проверьте слаг, совпадения названий.",
+        "Перевірте слаг, збіги назв.",
     ],
     rename: [
         "Save the category before renaming a field.",
@@ -248,10 +280,15 @@ const labels: Record<string, [string, string, string]> = {
         "Укажите имя файла с расширением .csv.",
         "Укажіть ім’я файлу з розширенням .csv.",
     ],
+    renameConflict: [
+        "Choose an unused value. Check existing records and settings.",
+        "Значение уже занято. Проверьте записи и настройки.",
+        "Значення вже зайнято. Перевірте записи та налаштування.",
+    ],
     csvCard: [
-        "Choose a CSV with one card matching the selected slug.",
-        "Выберите CSV с одной карточкой и совпадающим слагом.",
-        "Виберіть CSV з однією карткою та відповідним слагом.",
+        "Exactly one CSV row must match the selected slug.",
+        "В CSV должна быть ровно одна строка с выбранным слагом.",
+        "У CSV має бути рівно один рядок з вибраним слагом.",
     ],
     csvCategory: [
         "Edit the category and its fields in the editor first.",

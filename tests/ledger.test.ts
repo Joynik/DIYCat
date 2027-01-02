@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { blank, matches, sortCards } from "../src/catalog";
+import { demoEntry } from "../src/demoEntry";
 import {
     applyMovement,
     categoryLabel,
@@ -13,6 +14,7 @@ import {
     moveNote,
     overview,
     planCategoryMove,
+    projectStock,
     total,
 } from "../src/ledger";
 test("an edited purchase replaces its previous effect", () => {
@@ -191,7 +193,7 @@ test("category moves use all siblings and never target descendants", () => {
     expect(planCategoryMove(rows, 4, null, "inside")?.siblings).toEqual([2, 1, 4]);
 });
 
-test("overview shows the five latest pending orders and project counts", () => {
+test("overview shows the four latest pending orders and excludes inactive projects", () => {
     const rows = Array.from({ length: 8 }, (_, id) => ({
         ...emptyEntry("purchase"),
         id,
@@ -199,13 +201,13 @@ test("overview shows the five latest pending orders and project counts", () => {
     }));
     const result = overview([
         ...rows,
-        emptyEntry("project"),
-        { ...emptyEntry("project"), inactive: true },
+        { ...emptyEntry("project"), status: "in_progress" },
+        { ...emptyEntry("project"), status: "planned", inactive: true },
     ]);
-    expect(result.active).toBe(1);
+    expect(result.working).toHaveLength(1);
     expect(result.pending).toBe(7);
-    expect(result.recent.map((e) => e.id)).toEqual([6, 5, 4, 3, 2]);
-    expect(result.stages.get("idea")).toBe(2);
+    expect(result.recent.map((e) => e.id)).toEqual([6, 5, 4, 3]);
+    expect(result.planned).toHaveLength(0);
 });
 test("component ordering and selectable page sizes", () => {
     const cards = [
@@ -266,4 +268,63 @@ test("equal category labels never merge branches or filters", () => {
     const part = { ...blank, category: second.categoryKey };
     expect(matches(part, "", ["Same"], false, path)).toBe(false);
     expect(matches(part, "", ["Other"], false, path)).toBe(true);
+});
+test("project readiness aggregates repeated items before comparing stock", () => {
+    const project = {
+        ...emptyEntry("project"),
+        lines: [
+            { ...emptyLine, component: 7, quantity: 2 },
+            { ...emptyLine, component: 7, quantity: 3 },
+            { ...emptyLine, component: 9 },
+        ],
+    };
+    const stock = new Map([
+        [7, { ...blank, id: 7, stock: 4 }],
+        [9, { ...blank, id: 9, stock: 1 }],
+    ]);
+    expect(projectStock(project, stock)).toEqual({
+        ready: 1,
+        count: 2,
+        missing: [{ component: 7, quantity: 1 }],
+    });
+    expect(stock.get(7)?.stock).toBe(4);
+});
+test("overview totals include orders outside the preview and exclude receipts", () => {
+    const pending = Array.from({ length: 6 }, (_, id) => ({
+        ...emptyEntry("purchase"),
+        id,
+        lines: [{ ...emptyLine, quantity: 2, amount: 115 }],
+    }));
+    const result = overview([...pending, { ...pending[0], status: "received" }]);
+    expect(result.pendingTotal).toBeCloseTo(13.8);
+    expect(result.recent).toHaveLength(4);
+});
+
+test("demo category and inherited field renames affect only the edited branch", () => {
+    const root = { ...emptyEntry("category"), id: 1, name: "Tools", fields: ["Power"] };
+    const child = { ...root, id: 2, name: "Drills", parent: 1, fields: [] };
+    const entries = [root, child];
+    const part = { ...blank, category: "Tools", values: { Power: "500" }, units: { Power: "W" } };
+    const other = { ...part, category: "Sensors" };
+    const draft = {
+        ...root,
+        name: "Motors",
+        fields: ["Rating"],
+        fieldRenames: { Power: "Rating" },
+    };
+    const result = demoEntry(
+        draft,
+        root,
+        entries,
+        [part, { ...part, category: "Drills" }, other],
+        ["Tools", "Drills"],
+        categoryPaths(entries),
+    );
+    expect(result.parts.map((p) => p.category)).toEqual(["Motors", "Drills", "Sensors"]);
+    for (const row of result.parts.slice(0, 2)) {
+        expect(row.values).toEqual({ Rating: "500" });
+        expect(row.units).toEqual({ Rating: "W" });
+    }
+    expect(result.parts[2]).toEqual(other);
+    expect(result.saved.fieldRenames).toEqual({});
 });

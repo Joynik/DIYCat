@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+## 0.7.0 — 2027-01-02
+
+### Added
+
+- Manage named libraries and choose a separate default for the CLI.
+- Connect libSQL, Cloudinary and Minfin from Settings. Store credentials in macOS Keychain.
+- Compare component revisions, inspect project history, crop photos and attach documents.
+- Map storage locations to organizer bins and review project shortages before ordering parts.
+- Preview CSV specification replacement and confirm shared article numbers without merging cards.
+- Manage records, photos, documents, settings and library folders through the CLI and DIYCat skill.
+
+### Changed
+
+- Redesigned Overview, navigation, editors, dialogs and empty views. Browse components, projects and
+  orders in tables or cards with a shared quick view.
+- Edit notes beside the title list. Manage reference lists and statuses in expandable groups.
+- Track backup schedules, archive history, pinned notes and collapsed categories per library copy.
+
+### Fixed
+
+- Prevent repeated saves and stale writes. Preserve drafts, inherited fields and units.
+- Keep repeated order lines distinct and preserve historical prices and stock balances.
+- Verify files and stock movements during backup and restore. Keep files after a lost server reply.
+- Reduce memory use during navigation and speed up large CSV imports.
+
+### Removed
+
+- Removed the local profile, the `settings get --personal` option and automatic legacy upgrades.
+
 ## 0.6.0 — 2026-12-14
 
 ### Added

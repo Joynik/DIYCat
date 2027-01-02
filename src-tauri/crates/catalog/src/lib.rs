@@ -1,16 +1,25 @@
-//! Local library shared by the desktop app and the future CLI.
+//! Local library shared by the desktop app and the CLI.
 pub mod archive;
+mod assets;
+pub mod documents;
 pub mod exchange;
 mod ledger;
 mod legacy;
+mod project_history;
+mod proposals;
+pub use assets::{Crop, Document};
+#[cfg(test)]
+mod asset_tests;
 mod media;
 pub use media::MediaReport;
 pub mod specs;
 pub use ledger::{Entry, Kind, Line};
+pub mod gallery;
 mod photos;
 mod removal;
+pub mod replica;
 pub use removal::{Removal, Target};
-use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -39,6 +48,12 @@ fn timestamps(
     Ok((created, Some(now)))
 }
 
+fn validate_new_id(db: &Connection, id: i64) -> Result<()> {
+    if !(removal::next_component(db)?..=i64::from(i32::MAX)).contains(&id) {
+        return Err("New ID must exceed all issued IDs and fit a positive 32-bit integer".into());
+    }
+    Ok(())
+}
 fn validate_slug(db: &Connection, slug: &str, id: i64, kind: &str) -> Result<()> {
     if slug.is_empty() {
         return Ok(());
@@ -65,6 +80,21 @@ fn validate_slug(db: &Connection, slug: &str, id: i64, kind: &str) -> Result<()>
     Ok(())
 }
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+const MAX_SAFE: i64 = 9_007_199_254_740_991;
+fn validate_url(value: &str) -> Result<()> {
+    if value.is_empty() {
+        return Ok(());
+    }
+    let url = url::Url::parse(value).map_err(|_| "Invalid web link")?;
+    if !matches!(url.scheme(), "https" | "http")
+        || !url.has_host()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err("Invalid web link".into());
+    }
+    Ok(())
+}
 const DB: &str = "catalog.sqlite3";
 const FOLDERS: [&str; 4] = ["images", "attachments", "datasheets", "thumbnails"];
 
@@ -110,12 +140,17 @@ pub struct Part {
     #[serde(default)]
     pub sign_after: BTreeMap<String, String>,
     pub photos: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crops: Vec<Option<crate::Crop>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub documents: Vec<crate::Document>,
     pub interfaces: Vec<String>,
 }
 
 pub struct Library {
     db: Connection,
     root: PathBuf,
+    staged_files: Option<Vec<photos::Imports>>,
 }
 
 fn initialize(db: &Connection) -> Result<()> {
@@ -132,12 +167,19 @@ fn initialize(db: &Connection) -> Result<()> {
         ) STRICT;
         CREATE TABLE library (uuid TEXT PRIMARY KEY) STRICT;
         INSERT INTO library VALUES(lower(hex(randomblob(16))));
-        PRAGMA user_version=1;
         COMMIT;")?;
     ledger::install(db)
 }
 
 impl Library {
+    fn finish_import(&mut self, imports: photos::Imports) {
+        if let Some(files) = &mut self.staged_files {
+            files.push(imports);
+        } else {
+            imports.commit();
+        }
+    }
+
     /// Create only in an empty directory. Never initialize a missing configured library.
     pub fn create(root: &Path) -> Result<Self> {
         if fs::read_dir(root)?.next().is_some() {
@@ -155,6 +197,15 @@ impl Library {
         Self::open(root)
     }
     pub fn open(root: &Path) -> Result<Self> {
+        Self::open_mode(root, None, false)
+    }
+    pub fn inspect(root: &Path) -> Result<Self> {
+        Self::open_mode(root, None, true)
+    }
+    pub fn open_checked(root: &Path, expected: &str, read_only: bool) -> Result<Self> {
+        Self::open_mode(root, Some(expected), read_only)
+    }
+    fn open_mode(root: &Path, expected: Option<&str>, read_only: bool) -> Result<Self> {
         for dir in FOLDERS {
             if !root.join(dir).symlink_metadata()?.is_dir() {
                 return Err("Invalid library folder".into());
@@ -164,33 +215,31 @@ impl Library {
         if !path.symlink_metadata()?.is_file() {
             return Err("Expected a catalog file".into());
         }
-        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        let db = Connection::open_with_flags(
+            path,
+            if read_only {
+                OpenFlags::SQLITE_OPEN_READ_ONLY
+            } else {
+                OpenFlags::SQLITE_OPEN_READ_WRITE
+            },
+        )?;
         db.pragma_update(None, "foreign_keys", true)?;
         db.pragma_update(None, "trusted_schema", false)?;
         let version = db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))?;
-        if !matches!(version, 1 | 2) {
+        if version != 2 {
             return Err("Unsupported library format".into());
         }
         let mut lib = Self {
             db,
             root: root.to_owned(),
+            staged_files: None,
         };
-        lib.uuid()?;
-        if version == 1 {
-            let temp = tempfile::tempdir_in(root)?;
-            let copy = temp.path().join("before-v2.sqlite3");
-            lib.db.execute(
-                "VACUUM INTO ?",
-                [copy.to_str().ok_or("Invalid backup path")?],
-            )?;
-            let target = root.join(format!(
-                "before-v2-{}.sqlite3",
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)?
-                    .as_nanos()
-            ));
-            fs::hard_link(copy, target)?;
-            ledger::install(&lib.db)?;
+        let uuid = lib.uuid()?;
+        if expected.is_some_and(|value| value != uuid) {
+            return Err("The configured folder contains a different library".into());
+        }
+        if read_only {
+            return Ok(lib);
         }
         photos::recover(root, &mut lib.db)?;
         Ok(lib)
@@ -200,31 +249,57 @@ impl Library {
             .db
             .query_row("SELECT uuid FROM library", [], |r| r.get(0))?)
     }
-    pub fn parts(&self) -> Result<Vec<Part>> {
-        self.list(true)
-    }
     pub fn photo(&self, name: &str, thumbnail: bool) -> Result<String> {
         photos::load(&self.root.join("images"), name, thumbnail)
     }
-    pub fn cards(&self) -> Result<Vec<Part>> {
-        self.list(false)
+    pub fn cropped_thumbnail(&self, name: &str, crop: &Crop) -> Result<String> {
+        photos::render(&self.root.join("images"), name, true, Some(crop))
     }
-    fn list(&self, load: bool) -> Result<Vec<Part>> {
+    pub fn card(&self, id: i64) -> Result<Part> {
+        let (doc,stock):(String,i64)=self.db.query_row(
+            "SELECT document,coalesce((SELECT balance FROM stock WHERE component_id=?1),0) FROM components WHERE id=?1",
+            [id],|row|Ok((row.get(0)?,row.get(1)?))
+        ).optional()?.ok_or("Unknown component")?;
+        let mut part: Part = serde_json::from_str(&doc)?;
+        part.stock = stock;
+        Ok(part)
+    }
+    pub fn cards(&self) -> Result<Vec<Part>> {
+        if self.db.is_autocommit() {
+            let _view = self.db.unchecked_transaction()?;
+            return self.list();
+        }
+        self.list()
+    }
+    fn list(&self) -> Result<Vec<Part>> {
         let mut q = self
             .db
             .prepare("SELECT document FROM components ORDER BY id DESC")?;
         let rows = q.query_map([], |r| r.get::<_, String>(0))?;
         let stock = ledger::balances(&self.db)?;
+        // Reserve once for large snapshots. A concurrent change can only affect this hint.
+        let count: i64 = self
+            .db
+            .query_row("SELECT COUNT(*) FROM components", [], |r| r.get(0))?;
         let mut result = Vec::new();
+        result
+            .try_reserve_exact(usize::try_from(count)?.min(32 * 1024 * 1024 / size_of::<Part>()))?;
         for row in rows {
             let mut part: Part = serde_json::from_str(&row?)?;
             part.stock = stock.get(&part.id).copied().unwrap_or_default();
-            if load {
-                for name in &mut part.photos {
-                    *name = photos::read(&self.root.join("images"), name)?;
-                }
-            }
             result.push(part);
+        }
+        Ok(result)
+    }
+    /// At most twenty changes plus one predecessor for the last comparison.
+    pub fn history_page(&self, id: i64, through: i64) -> Result<Vec<Part>> {
+        let mut query=self.db.prepare("SELECT document FROM changes WHERE component_id=? AND revision<=? ORDER BY revision DESC LIMIT 21")?;
+        let mut result = Vec::new();
+        for row in query.query_map([id, through], |r| r.get::<_, String>(0))? {
+            result.push(serde_json::from_str::<Part>(&row?)?);
+        }
+        if result.first().map(|p| p.revision) != Some(through) {
+            return Err("Unknown version".into());
         }
         Ok(result)
     }
@@ -246,6 +321,7 @@ impl Library {
         {
             return Err("Check the component name and category".into());
         }
+        validate_url(&part.store_url)?;
         for size in [&part.width, &part.length, &part.height] {
             if !size.is_empty() && !size.parse::<f64>().is_ok_and(|v| v.is_finite() && v >= 0.0) {
                 return Err("Invalid dimensions".into());
@@ -253,29 +329,42 @@ impl Library {
         }
         Ok(part)
     }
-    pub fn save(&mut self, part: Part) -> Result<Part> {
+    pub fn save_card(&mut self, part: Part) -> Result<Part> {
+        self.persist(part, None)
+    }
+    /// Preserve a gap during a one-time transfer. Never reuse an issued or deleted ID.
+    pub fn create_numbered(&mut self, part: Part, id: i64) -> Result<Part> {
+        self.persist(part, Some(id))
+    }
+    pub fn check_new_id(&self, id: i64) -> Result<()> {
+        validate_new_id(&self.db, id)
+    }
+    fn persist(&mut self, part: Part, new_id: Option<i64>) -> Result<Part> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let mut imports = photos::Imports::default();
-        let saved = Self::write_part(&tx, &self.root, part, &mut imports, true)?;
+        let mut imports = photos::Imports::new(false, self.staged_files.is_some());
+        let mut part = Self::validate(part)?;
+        Self::check_card(&tx, &mut part)?;
+        if let Some(id) = new_id {
+            if part.id != -1 || part.revision != 0 {
+                return Err("Expected a new component".into());
+            }
+            validate_new_id(&tx, id)?;
+            part.id = id;
+        }
+        let saved = Self::write_part(&tx, &self.root, part, &mut imports)?;
         tx.commit()?;
-        imports.commit();
+        self.finish_import(imports);
         Ok(saved)
     }
-    fn write_part(
-        tx: &Connection,
-        root: &std::path::Path,
-        part: Part,
-        imports: &mut crate::photos::Imports,
-        inline: bool,
-    ) -> Result<Part> {
-        let mut part = Self::validate(part)?;
-
+    fn check_card(tx: &Connection, part: &mut Part) -> Result<()> {
         validate_slug(tx, &part.slug, part.id, "component")?;
-        specs::apply(tx, &mut part)?;
+        specs::apply(tx, part)?;
         if part.id == -1 && part.revision == 0 {
-            part.id = crate::removal::next_component(tx)?;
+            if part.stock != 0 {
+                return Err("Stock is read-only or has changed".into());
+            }
         } else if part.revision < 1
             || !tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM components WHERE id=? AND revision=?)",
@@ -292,23 +381,33 @@ impl Library {
         if part.stock != stock {
             return Err("Stock is read-only or has changed".into());
         }
+        Ok(())
+    }
+    fn write_part(
+        tx: &Connection,
+        root: &std::path::Path,
+        part: Part,
+        imports: &mut crate::photos::Imports,
+    ) -> Result<Part> {
+        // The caller validated this card against this same immediate transaction.
+        let mut part = part;
+        if part.id == -1 {
+            part.id = crate::removal::next_component(tx)?;
+        }
+        let stock = part.stock;
         part.stock = 0;
         (part.created_at, part.updated_at) = timestamps(tx, true, part.id, part.revision)?;
         part.revision += 1;
         let images = root.join("images");
 
-        photos::prepare(&images, &mut part.photos, imports)?;
+        photos::prepare(&images, &mut part.photos, &mut part.crops, imports)?;
+        assets::prepare(root, &mut part.documents, imports)?;
         let json = serde_json::to_string(&part)?;
         tx.execute("INSERT INTO components VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,name=excluded.name,category=excluded.category,document=excluded.document",params![part.id,part.revision,part.name,part.category,json])?;
         tx.execute(
             "INSERT INTO changes(component_id,revision,document) VALUES(?,?,?)",
             params![part.id, part.revision, json],
         )?;
-        if inline {
-            for name in &mut part.photos {
-                *name = photos::read(&images, name)?;
-            }
-        }
         part.stock = stock;
         Ok(part)
     }
@@ -326,6 +425,7 @@ mod tests {
         Ok(Library {
             db,
             root: PathBuf::new(),
+            staged_files: None,
         })
     }
     fn sensor() -> Part {
@@ -354,23 +454,23 @@ mod tests {
                 ..sensor()
             },
         ] {
-            assert!(lib.save(part).is_err())
+            assert!(lib.save_card(part).is_err())
         }
-        assert!(lib.parts()?.is_empty());
+        assert!(lib.cards()?.is_empty());
         Ok(())
     }
     #[test]
     fn rejects_stale_revisions_and_records_only_commits() -> Result<()> {
         let mut lib = memory()?;
-        let first = lib.save(sensor())?;
+        let first = lib.save_card(sensor())?;
         assert_eq!(first.name, "BME280");
-        let second = lib.save(Part {
+        let second = lib.save_card(Part {
             favorite: true,
             ..first.clone()
         })?;
         assert_eq!(second.revision, 2);
-        assert!(lib.save(first).is_err());
-        assert!(lib.parts()?[0].favorite);
+        assert!(lib.save_card(first).is_err());
+        assert!(lib.cards()?[0].favorite);
         assert_eq!(
             lib.db
                 .query_row("SELECT count(*) FROM changes", [], |r| r.get::<_, i64>(0))?,
@@ -394,7 +494,7 @@ mod tests {
         part.compatibility_notes = "Use adapter".into();
         part.store_url = "https://example.com/item".into();
         let mut lib = memory()?;
-        let saved = lib.save(part)?;
+        let saved = lib.save_card(part)?;
         let card = &lib.cards()?[0];
         assert_eq!(card.power, "5 V");
         assert_eq!(card.compatibility_notes, "Use adapter");
@@ -425,14 +525,14 @@ mod tests {
             STANDARD.encode(png.into_inner())
         );
         assert!(
-            lib.save(Part {
+            lib.save_card(Part {
                 photos: vec![uri.clone(), "invalid".into()],
                 ..sensor()
             })
             .is_err()
         );
         assert_eq!(fs::read_dir(tmp.path().join("images"))?.count(), 0);
-        let saved = lib.save(Part {
+        let saved = lib.save_card(Part {
             photos: vec![uri],
             ..sensor()
         })?;
@@ -442,8 +542,8 @@ mod tests {
         let preview = lib.photo(key, true)?;
         let bytes = STANDARD.decode(preview.strip_prefix("data:image/webp;base64,").unwrap())?;
         assert_eq!(image::load_from_memory(&bytes)?.width(), 320);
-        let photo = &lib.parts()?[0].photos[0];
-        assert_eq!(photo, &saved.photos[0]);
+        assert_eq!(key, &saved.photos[0]);
+        let photo = lib.photo(key, false)?;
         let bytes = STANDARD.decode(photo.strip_prefix("data:image/webp;base64,").unwrap())?;
         assert_eq!(image::load_from_memory(&bytes)?.width(), 2000);
         assert_eq!(fs::read_dir(tmp.path().join("images"))?.count(), 1);
@@ -467,11 +567,11 @@ mod tests {
         drop(lib);
         lib = Library::open(root)?;
         assert!(!images.join(&name).exists());
-        let card = lib.save(Part {
+        let card = lib.save_card(Part {
             photos: vec![uri],
             ..sensor()
         })?;
-        lib.save(Part {
+        lib.save_card(Part {
             photos: vec![],
             ..card
         })?;
@@ -534,16 +634,19 @@ mod tests {
     fn invalid_photo_rolls_back_edit() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let mut lib = Library::create(tmp.path())?;
-        let old = lib.save(sensor())?;
+        let old = lib.save_card(sensor())?;
         assert!(
-            lib.save(Part {
+            lib.save_card(Part {
                 photos: vec!["data:image/png;base64,AA==".into()],
                 ..old
             })
             .is_err()
         );
-        assert_eq!(lib.parts()?[0].revision, 1);
-        assert!(photos::read(tmp.path(), "../catalog.sqlite3").is_err());
+        assert_eq!(lib.cards()?[0].revision, 1);
+        assert!(lib.photo("../catalog.sqlite3", false).is_err());
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod integrity_tests;

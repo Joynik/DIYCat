@@ -1,0 +1,296 @@
+.metrics,
+.dashGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap);
+}
+.metrics {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0;
+    background: #20262e;
+    color: #fff;
+    border-radius: 18px;
+    padding: 19px 0;
+    margin-bottom: 15px;
+}
+.metrics button {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 5px 10px;
+    align-items: center;
+    text-align: left;
+    padding: 0 var(--pad);
+    font-size: 13px;
+}
+.metrics button + button {
+    border-left: 1px solid #ffffff26;
+}
+.metrics svg,
+.metrics button:hover {
+    color: var(--mantine-color-brand-6);
+}
+.metrics strong {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    grid-column: 1/-1;
+    font-size: 34px;
+    line-height: 1.15;
+}
+.dashGrid section {
+    min-width: 0;
+    padding: 0;
+}
+.dashHeading,
+.dashRow {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+}
+.dashHeading {
+    font-weight: 650;
+    font-size: 19px;
+    margin-bottom: 17px;
+    line-height: 30px;
+}
+.dashHeading:hover {
+    color: var(--mantine-color-brand-7);
+}
+.dashRow {
+    padding: 10px 0;
+    font-size: 14px;
+    font-weight: 550;
+    border-bottom: 1px solid var(--line);
+}
+.dashRow:hover {
+    background: var(--panel);
+}
+.dashRow:last-child {
+    border: 0;
+}
+.dashRow span:first-of-type:not(.stage) {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.dashRow small {
+    display: block;
+    font-weight: 400;
+}
+.dashRow :is(.photo, .emptyPhoto) {
+    width: 36px;
+    height: 36px;
+    flex: none;
+}
+.dashRow [data-empty="true"] {
+    color: var(--mantine-color-error);
+}
+.dashRow progress {
+    width: 22%;
+    accent-color: #259978;
+    height: 9px;
+}
+@media (max-width: 1000px) {
+    .dashGrid {
+        grid-template-columns: 1fr;
+    }
+    .metrics {
+        grid-template-columns: 1fr 1fr;
+        row-gap: 16px;
+    }
+}
+.metrics small {
+    font-size: 12px;
+    font-weight: 500;
+    color: #ced6e0;
+}
+.inventoryBar {
+    margin-block: var(--gap) 8px;
+    gap: 4px;
+    display: flex;
+    border-radius: var(--mantine-radius-xl);
+    overflow: hidden;
+    height: var(--mantine-spacing-sm);
+}
+.inventoryLegend span:before {
+    content: "";
+    display: inline-block;
+    width: 0.65em;
+    height: 0.65em;
+    border-radius: 50%;
+    margin-right: 0.45em;
+}
+.inventoryBar span:first-child,
+.inventoryLegend span:first-child:before {
+    background: var(--mantine-color-teal-6);
+}
+.inventoryBar span:nth-child(2),
+.inventoryLegend span:nth-child(2):before {
+    background: var(--mantine-color-yellow-6);
+}
+.inventoryBar span:last-child,
+.inventoryLegend span:last-child:before {
+    background: var(--mantine-color-red-6);
+}
+.inventoryLegend {
+    color: var(--muted);
+    font-size: var(--mantine-font-size-xs);
+    margin-bottom: 8px;
+}
+.stockFlag {
+    background: var(--wash);
+    color: var(--low);
+    font-size: var(--mantine-font-size-xs);
+    border-radius: var(--radius);
+    padding: 4px 8px;
+}
+.stockFlag[data-empty="true"] {
+    background: color-mix(in srgb, var(--empty) 10%, var(--surface));
+}
+.metrics svg:last-of-type {
+    color: #a1aaba;
+}
+.dashHeading svg {
+    margin-inline-start: auto;
+}
+.dashHeading small {
+    font-weight: 400;
+}
+.dashGrid {
+    gap: 50px;
+}
+.dashGrid:not(.projectGrid) {
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+    position: relative;
+}
+.dashGrid:not(.projectGrid)::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 26px;
+    width: 1px;
+    background: var(--line);
+}
+.dashSearch.mantine-Button-root {
+    width: min(320px, 52%);
+    background: var(--panel);
+    color: var(--muted);
+    font-weight: 400;
+    border: 0;
+}
+.dashSearch .mantine-Button-label {
+    flex: 1;
+    justify-content: space-between;
+}
+.projectGrid section > b {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--panel);
+    padding: 9px 14px;
+    border-radius: 10px;
+}
+.projectGrid section > b::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    background: var(--info);
+    border-radius: 50%;
+}
+.projectGrid section + section > b::before {
+    background: var(--low);
+}
+.projectGrid section > b small {
+    margin-left: auto;
+    font-weight: 400;
+}
+.dashRow progress[data-short="true"] {
+    accent-color: var(--edge);
+}
+.dashRow progress,
+.journalTable progress {
+    border: 0;
+    appearance: none;
+    background: var(--line);
+    height: 7px;
+    border-radius: 5px;
+    overflow: hidden;
+    mask-image: repeating-linear-gradient(
+        to right,
+        #000 0 calc(33.33% - 4px),
+        transparent calc(33.33% - 4px) 33.33%
+    );
+}
+.dashRow progress::-webkit-progress-bar,
+.journalTable progress::-webkit-progress-bar {
+    background: var(--line);
+}
+.dashRow progress::-webkit-progress-value,
+.journalTable progress::-webkit-progress-value {
+    background: #24ac82;
+}
+.journalTable progress[data-short="true"]::-webkit-progress-value,
+.dashRow progress[data-short="true"]::-webkit-progress-value {
+    background: var(--edge);
+}
+.inventoryBar {
+    mask-image: repeating-linear-gradient(
+        to right,
+        #000 0 calc(11.111% - 5px),
+        transparent calc(11.111% - 5px) 11.111%
+    );
+}
+@media (max-width: 1000px) {
+    .dashGrid:not(.projectGrid)::after {
+        display: none;
+    }
+}
+.pickMatch small {
+    width: 30%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pickMatch > b {
+    min-width: 68px;
+    text-align: right;
+}
+.searchMatch {
+    padding: 14px;
+    border-radius: 10px;
+    background: var(--panel);
+    margin-top: 12px;
+}
+.searchMatch:hover {
+    background: var(--wash);
+}
+.dashGrid .stage {
+    min-width: 98px;
+}
+.dashGrid .dashRow > b:last-child:not(.stockFlag) {
+    text-align: right;
+    min-width: 76px;
+}
+.dashGrid .dashRow {
+    min-height: 59px;
+    padding-block: 8px;
+}
+@media (min-width: 1080px) {
+    .metrics {
+        padding-block: 19.5px;
+    }
+    .metrics button {
+        font-size: 15px;
+        row-gap: 12px;
+    }
+    .metrics strong {
+        font-size: 36px;
+    }
+}

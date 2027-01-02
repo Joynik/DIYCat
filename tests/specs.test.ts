@@ -45,22 +45,22 @@ test("numeric limits, range and pair validation", () => {
     expect(issue(numeric, "", en)).toBe("Required");
     expect(issue(numeric, "", en, true)).toBeNull();
     for (const value of ["NaN", "Infinity", "0x12", "81", "-21"]) {
-        expect(issue(numeric, value, en)).toBeTruthy();
+        expect(issue(numeric, value, en)).toBe("Check the value");
     }
     expect(issue(numeric, "-20", en)).toBeNull();
     expect(issue({ ...plain, kind: "range" }, "-20 ... 10", en)).toBeNull();
-    expect(issue({ ...plain, kind: "range" }, "20 ... 10", en)).toBeTruthy();
-    expect(issue({ ...plain, kind: "pair" }, "42", en)).toBeTruthy();
+    expect(issue({ ...plain, kind: "range" }, "20 ... 10", en)).toBe("Check range order");
+    expect(issue({ ...plain, kind: "pair" }, "42", en)).toBe("Enter both values");
     expect(displayValue({ ...plain, kind: "pair" }, "12x5", "mm", en)).toBe("12 × 5 mm");
 });
 test("choice fields reject unknown values and display readable labels", () => {
     const multi: Rule = { ...plain, kind: "checkbox", options: ["A", "B"], required: true };
     for (const value of ["[]", '["C"]', '["A","A"]', "abc"]) {
-        expect(issue(multi, value, en)).toBeTruthy();
+        expect(issue(multi, value, en)).toBe("Check the value");
     }
     expect(issue(multi, '["A","B"]', en)).toBeNull();
     expect(displayValue(multi, '["A","B"]', undefined, en)).toBe("A, B");
-    expect(issue({ ...multi, kind: "radio" }, "C", en)).toBeTruthy();
+    expect(issue({ ...multi, kind: "radio" }, "C", en)).toBe("Check the value");
     expect(displayValue({ ...plain, kind: "boolean" }, "false", undefined, en)).toBe("No");
 });
 
@@ -118,32 +118,32 @@ test("unrestricted fields accept extra choices but reject duplicates", () => {
     const rule: Rule = { ...plain, kind: "radio", restrictChoices: false };
     expect(issue(rule, "custom", en, true)).toBeNull();
     expect(issue({ ...rule, kind: "checkbox" }, '["custom"]', en)).toBeNull();
-    expect(issue({ ...rule, kind: "checkbox" }, '["A","A"]', en)).toBeTruthy();
+    expect(issue({ ...rule, kind: "checkbox" }, '["A","A"]', en)).toBe("Check the value");
 });
 
 test("condition matrix across all field kinds and all three interface languages", () => {
-    for (const flag of [false, true]) {
-        for (const required of [false, true]) {
-            for (const showNoWhenEmpty of [false, true]) {
-                const base = { ...plain, required, showNoWhenEmpty };
-                for (const kind of [
-                    "string",
-                    "text",
-                    "range",
-                    "pair",
-                    "number",
-                    "radio",
-                    "checkbox",
-                    "boolean",
-                ] as const) {
-                    const rule = { ...base, kind };
-                    expect(Boolean(issue(rule, "", en))).toBe(required);
-                    for (const [i, no] of ["No", "Нет", "Ні"].entries()) {
-                        expect(displayValue(rule, "", undefined, (...labels) => labels[i])).toBe(
-                            showNoWhenEmpty ? no : "",
-                        );
-                    }
+    for (const required of [false, true]) {
+        for (const showNoWhenEmpty of [false, true]) {
+            const base = { ...plain, required, showNoWhenEmpty };
+            for (const kind of [
+                "string",
+                "text",
+                "range",
+                "pair",
+                "number",
+                "radio",
+                "checkbox",
+                "boolean",
+            ] as const) {
+                const rule = { ...base, kind };
+                expect(issue(rule, "", en)).toBe(required ? "Required" : null);
+                for (const [i, no] of ["No", "Нет", "Ні"].entries()) {
+                    expect(displayValue(rule, "", undefined, (...labels) => labels[i])).toBe(
+                        showNoWhenEmpty ? no : "",
+                    );
                 }
+            }
+            for (const flag of [false, true]) {
                 for (const orderedRange of [false, true]) {
                     for (const showSigns of [false, true]) {
                         const range: Rule = {
@@ -186,5 +186,22 @@ test("condition matrix across all field kinds and all three interface languages"
                 }
             }
         }
+    }
+});
+
+test("an empty measurement stays unitless after reopening", () => {
+    const rules = { Temp: { ...numeric, initial: "" } };
+    expect(defaults(rules, { ...blank, id: 8 }).units).toEqual({});
+    expect(defaults(rules, { ...blank, id: 8, values: { Temp: "" } }).units).toEqual({});
+    expect(defaults(rules, { ...blank, id: 8, values: { Temp: "2" } }).units.Temp).toBe("°C");
+});
+
+test("invalid field definitions block saving even if the default value is empty", () => {
+    expect(issue({ ...numeric, min: "1", max: "0" }, "", en, true)).toBe("Check the limits");
+    expect(issue({ ...numeric, min: "1", max: "1" }, "1", en, true)).toBeNull();
+    for (const kind of ["checkbox", "radio"] as const) {
+        const rule = { ...plain, kind, options: [] };
+        expect(issue(rule, "", en, true)).toBe("Add choices");
+        expect(issue({ ...rule, restrictChoices: false }, "", en, true)).toBeNull();
     }
 });

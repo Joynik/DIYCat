@@ -1,6 +1,14 @@
+import { readFileSync } from "node:fs";
+
 import { defineConfig } from "vite";
 
 export default defineConfig({
+    define: {
+        "import.meta.env.DIYCAT_VERSION": JSON.stringify(
+            readFileSync("src-tauri/Cargo.toml", "utf8").match(/^version = "([^"]+)"/m)?.[1] +
+                (process.env.DIYCAT_COMPARISON === "1" ? " · Test" : ""),
+        ),
+    },
     plugins: [
         {
             name: "desktop-client-directives",

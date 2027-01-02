@@ -2,6 +2,7 @@ import { Button, Group, Modal, Select, Stack } from "@mantine/core";
 import { FolderInput, GripVertical } from "lucide-react";
 import * as React from "react";
 
+import { dialogTitle } from "./DialogTitle";
 import {
     categoryLabel,
     type CategoryMove,
@@ -143,7 +144,13 @@ export function CategoryRow({
             {children}
             <Tool icon={FolderInput} label={title} click={open} />
             {opened && (
-                <Modal centered opened title={title} onClose={close}>
+                <Modal
+                    centered
+                    size={440}
+                    opened
+                    title={dialogTitle("move", title)}
+                    onClose={close}
+                >
                     <Stack>
                         <Select
                             searchable

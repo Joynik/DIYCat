@@ -56,7 +56,7 @@ pub fn report(operation: &'static str, error: &(dyn std::error::Error + 'static)
         match error.to_string().as_str() {
             "Choose an empty folder" => "FolderNotEmpty",
             "This component has changed. Reload the library before saving." => "RevisionConflict",
-            "Invalid language or accent in diycat.toml" => "InvalidPreferences",
+            "Invalid language or accent in settings.toml" => "InvalidPreferences",
             "The configured folder contains a different library" => "WrongLibrary",
             "Invalid dimensions" => "InvalidDimensions",
             "Image checksum mismatch" => "ImageChecksumMismatch",
@@ -65,7 +65,7 @@ pub fn report(operation: &'static str, error: &(dyn std::error::Error + 'static)
         .into()
     };
     if let Some(home) = std::env::home_dir() {
-        let _ = append(&home.join(".config/diycat"), operation, &category);
+        let _ = append(&crate::profile_dir(&home), operation, &category);
     }
 }
 

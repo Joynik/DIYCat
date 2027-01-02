@@ -6,13 +6,18 @@ build, check which parts you have, where you keep them and what you still need t
 For example, if your weather station needs a BME280 sensor, search for its model number. You can
 check the quantity in stock, find the storage bin and add the sensor to your project.
 
-Your catalog and photos stay on your Mac. You can save backups to a folder that Google Drive syncs.
+DIYCat stores your catalog and photos on your Mac by default. You can back up to a synced folder or
+[connect optional services](docs/usage.md#connect-services).
 
 ## Install on Apple Silicon
 
-Once the cask is available in the Joynik Homebrew tap, install DIYCat with Homebrew.
+If you have a ZIP, extract it. If you have a disk image, open it. Drag `DIYCat.app` into
+**Applications** and open it from there. The app includes the CLI.
+
+For Homebrew installations, check that the cask is available and then install it.
 
 ```sh
+brew info --cask joynik/tap/diycat
 brew install --cask joynik/tap/diycat
 ```
 

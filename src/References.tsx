@@ -1,232 +1,379 @@
-import { Button, Group, Select, Stack, TextInput, Text } from "@mantine/core";
+import { Accordion, Button, Group, Select, Stack, Text, TextInput } from "@mantine/core";
+import {
+    Cable,
+    Factory,
+    Folder,
+    Hash,
+    Layers,
+    MapPin,
+    Microchip,
+    MoveHorizontal,
+    Plus,
+    Ruler,
+    ShoppingCart,
+    Store,
+    Trash2,
+    Truck,
+} from "lucide-react";
 import * as React from "react";
 
+import type { Part } from "./catalog";
 import {
+    applyMovement,
     emptyEntry,
     type Entry,
     parseList,
     reference,
     type ReferenceKey,
     referenceLabels,
+    type StatusKind,
+    statusOptions,
 } from "./ledger";
-import { Pencil, X } from "lucide-react";
 import { SortRow } from "./SortRow";
+import { StageEditor, stageName } from "./Stage";
 import { Tool, type Translate } from "./ui";
+
+const addIcon = <Plus size={16} />;
+const icons = {
+    units: Ruler,
+    signs: Hash,
+    separators: MoveHorizontal,
+    makers: Factory,
+    ports: Cable,
+    locations: MapPin,
+    stores: Store,
+    carriers: Truck,
+    groups: Layers,
+    components: Microchip,
+    projects: Folder,
+    purchases: ShoppingCart,
+};
+const iconNodes = Object.fromEntries(
+    Object.entries(icons).map(([key, Icon]) => [key, <Icon key={key} size={18} />]),
+);
 const names = Object.keys(referenceLabels).filter((key): key is ReferenceKey =>
     Object.hasOwn(referenceLabels, key),
 );
-export function References({
-    entries,
-    t,
-    save,
-    editing,
-}: {
+const kinds: StatusKind[] = ["components", "projects", "purchases"];
+type Key = ReferenceKey | StatusKind;
+type Options = {
     entries: Entry[];
+    parts: Part[];
     t: Translate;
     save: (entry: Entry) => Promise<boolean>;
-    editing: (editing: boolean) => void;
-}) {
-    const [draft, setDraft] = React.useState<(Entry & { name: ReferenceKey }) | null>(null);
-    const [pending, setPending] = React.useState(false);
-    const [text, setText] = React.useState("");
-    const open = React.useCallback(
-        (event: React.MouseEvent<HTMLButtonElement>) => {
-            const name = names.find((key) => key === event.currentTarget.value);
-            if (!name) {
-                return;
+    editing: (value: boolean) => void;
+};
+function isStatus(name: Key): name is StatusKind {
+    return !Object.hasOwn(referenceLabels, name);
+}
+function title(name: Key, t: Translate) {
+    switch (name) {
+        case "components":
+            return t("Components", "Компоненты", "Компоненти");
+        case "projects":
+            return t("Projects", "Проекты", "Проєкти");
+        case "purchases":
+            return t("Purchases", "Закупки", "Закупівлі");
+        default:
+            return t(...referenceLabels[name]);
+    }
+}
+export function References({
+    statuses = false,
+    editing,
+    ...options
+}: Options & { statuses?: boolean }) {
+    const [opened, expand] = React.useState<string[]>([]);
+    const [dirty, setDirty] = React.useState<Set<Key>>(new Set());
+    const change = React.useCallback((name: Key, active: boolean) => {
+        setDirty((old) => {
+            if (old.has(name) === active) {
+                return old;
             }
-            const row = entries.find((e) => e.kind === "reference" && e.name === name) ?? {
-                ...emptyEntry("reference"),
-                name,
-            };
-            setText(row.fields.join("\n"));
-            setDraft({ ...row, name });
-            editing(true);
-        },
-        [entries, editing],
-    );
-    const done = React.useCallback(() => {
-        setDraft(null);
-        editing(false);
-    }, [editing]);
-    const fields = React.useMemo(() => parseList(text), [text]);
-    const chooseDefault = React.useCallback(
-        (value: string | null) =>
-            setDraft((old) => (old ? { ...old, defaultValue: value ?? "" } : null)),
-        [],
-    );
-    const submit = React.useCallback(async () => {
-        if (
-            draft &&
-            fields &&
-            (await save({
-                ...draft,
-                fields,
-                defaultValue: fields.includes(draft.defaultValue) ? draft.defaultValue : "",
-            }))
-        ) {
-            done();
-        }
-    }, [draft, fields, save, done]);
+            const next = new Set(old);
+            if (active) {
+                next.add(name);
+            } else {
+                next.delete(name);
+            }
+            return next;
+        });
+    }, []);
+    const pending = dirty.size > 0;
+    React.useEffect(() => editing(pending), [editing, pending]);
+    const { entries, t } = options;
     return (
-        <Stack gap="lg">
-            {draft ? (
-                <>
-                    <ValueList
-                        pending={setPending}
-                        t={t}
-                        label={t(...referenceLabels[draft.name])}
-                        value={text}
-                        onChange={setText}
-                        description={t(
-                            "Saved records keep their original values.",
-                            "Сохранённые записи сохранят прежние значения.",
-                            "Збережені записи збережуть попередні значення.",
-                        )}
-                    />
-                    {draft.name === "separators" && fields && fields.length > 0 && (
-                        <Select
-                            clearable
-                            label={t(
-                                "Default separator",
-                                "Разделитель по умолчанию",
-                                "Типовий роздільник",
+        <Accordion
+            multiple
+            variant="separated"
+            className="referenceGroups"
+            keepMounted
+            keepMountedMode="display-none"
+            value={opened}
+            onChange={expand}
+        >
+            {(statuses ? kinds : names).map((name) => {
+                const fields = isStatus(name)
+                    ? statusOptions(entries, name)
+                    : reference(entries, name);
+                const labels = name === "purchases" ? [...fields, "received"] : fields;
+                return (
+                    <Accordion.Item key={name} value={name}>
+                        <Accordion.Control icon={iconNodes[name]}>
+                            <span className="listHeading">
+                                <b>{title(name, t)}</b>
+                                <small data-dirty={dirty.has(name)}>
+                                    {dirty.has(name)
+                                        ? t("Unsaved changes", "Есть изменения", "Є зміни")
+                                        : labels
+                                              .slice(0, 3)
+                                              .map((v) =>
+                                                  isStatus(name)
+                                                      ? stageName(entries, name, v, t)
+                                                      : v,
+                                              )
+                                              .join(" · ")}
+                                </small>
+                                <b>{labels.length}</b>
+                            </span>
+                        </Accordion.Control>
+                        <Accordion.Panel>
+                            {(opened.includes(name) || dirty.has(name)) && (
+                                <ListEditor
+                                    {...options}
+                                    name={name}
+                                    fields={fields}
+                                    change={change}
+                                />
                             )}
-                            data={fields}
-                            placeholder={fields[0]}
-                            value={fields.includes(draft.defaultValue) ? draft.defaultValue : null}
-                            onChange={chooseDefault}
+                        </Accordion.Panel>
+                    </Accordion.Item>
+                );
+            })}
+        </Accordion>
+    );
+}
+type Value = { id: number; name: string };
+function ListEditor({
+    entries,
+    parts,
+    t,
+    save,
+    name,
+    fields,
+    change,
+}: Omit<Options, "editing"> & {
+    name: Key;
+    fields: string[];
+    change: (key: Key, active: boolean) => void;
+}) {
+    const source = entries.find((e) => e.kind === "reference" && e.name === name);
+    const [draft, setDraft] = React.useState<{ record: Entry; rows: Value[] } | null>(null);
+    const [busy, setBusy] = React.useState(false);
+    const record = React.useMemo(
+        () => draft?.record ?? source ?? { ...emptyEntry("reference"), name },
+        [draft, source, name],
+    );
+    const rows = React.useMemo(
+        () => draft?.rows ?? fields.map((value, id) => ({ id, name: value })),
+        [fields, draft],
+    );
+    const status = isStatus(name);
+    const update = React.useCallback(
+        (values: Value[], patch: Partial<Entry> = {}) => {
+            setDraft({ rows: values, record: { ...record, ...patch } });
+            change(name, true);
+        },
+        [record, change, name],
+    );
+    const patch = React.useCallback(
+        (changes: Partial<Entry>) => update(rows, changes),
+        [update, rows],
+    );
+    const reset = React.useCallback(() => {
+        setDraft(null);
+        change(name, false);
+    }, [change, name]);
+    const add = React.useCallback(
+        () => update([...rows, { id: rows.reduce((n, v) => Math.max(n, v.id + 1), 0), name: "" }]),
+        [rows, update],
+    );
+    const rename = React.useCallback(
+        (event: React.ChangeEvent<HTMLInputElement>) => {
+            const { value, name: key } = event.currentTarget;
+            update(rows.map((row) => (row.id === Number(key) ? { ...row, name: value } : row)));
+        },
+        [rows, update],
+    );
+    const choose = React.useCallback(
+        (value: string | null) => patch({ defaultValue: value ?? "" }),
+        [patch],
+    );
+    const remove = React.useMemo(
+        () => rows.map((v) => () => update(rows.filter((row) => row.id !== v.id))),
+        [rows, update],
+    );
+    const preview = React.useMemo(() => {
+        const values = parseList(rows.map((v) => v.name).join("\n"));
+        const invalid =
+            !values ||
+            values.length !== rows.length ||
+            (status && !values.length) ||
+            (name === "purchases" &&
+                values.some((v) => ["received", "получено", "отримано"].includes(v.toLowerCase())));
+        const valid = invalid ? [] : values;
+        const next = {
+            ...record,
+            fields: valid,
+            defaultValue: valid.includes(record.defaultValue) ? record.defaultValue : "",
+            labels: Object.fromEntries(
+                Object.entries(record.labels)
+                    .filter(([, v]) => v.trim())
+                    .map(([key, v]) => [key, v.trim()]),
+            ),
+            receipts: record.receipts.filter((v) => valid.includes(v)),
+        };
+        return { invalid, valid, next };
+    }, [rows, status, name, record]);
+    const { invalid, valid, next } = preview;
+    const after =
+        draft && !invalid && name === "purchases"
+            ? applyMovement(parts, undefined, next, entries)
+            : parts;
+    const changes =
+        after === parts
+            ? []
+            : after.flatMap((p, i) =>
+                  p.stock !== parts[i].stock
+                      ? [{ id: p.id, name: p.name, stock: p.stock, before: parts[i].stock }]
+                      : [],
+              );
+    const submit = React.useCallback(async () => {
+        setBusy(true);
+        const ok = await save(next).finally(() => setBusy(false));
+        if (ok) {
+            reset();
+        }
+    }, [next, save, reset]);
+    return (
+        <fieldset disabled={busy} className="listEditor">
+            <Stack gap="xs">
+                <Text size="sm">
+                    {name === "purchases"
+                        ? t(
+                              "Receipt settings also affect existing orders.",
+                              "Изменения влияют и на старые закупки.",
+                              "Зміни впливають і на попередні закупівлі.",
+                          )
+                        : status
+                          ? t(
+                                "Clear the default to use the first.",
+                                "Без явного выбора используется первый.",
+                                "Без явного вибору використовується перший.",
+                            )
+                          : t(
+                                "Saved records keep their original values.",
+                                "Сохранённые записи сохранят прежние значения.",
+                                "Збережені записи збережуть попередні значення.",
+                            )}
+                </Text>
+                {rows.map((v, i) => {
+                    const input = (
+                        <TextInput
+                            flex={1}
+                            label={status ? t("Code", "Код", "Код") : undefined}
+                            aria-label={title(name, t) + " · " + (i + 1)}
+                            name={String(v.id)}
+                            value={v.name}
+                            onChange={rename}
+                            placeholder={
+                                status ? t("Code", "Код", "Код") : t("Name", "Название", "Назва")
+                            }
                         />
-                    )}
-                    <Group justify="end">
-                        <Button variant="default" onClick={done}>
+                    );
+                    return (
+                        <SortRow scope={name} key={v.id} rows={rows} index={i} save={update} t={t}>
+                            {status ? (
+                                <StageEditor
+                                    value={v.name.trim()}
+                                    draft={record}
+                                    change={patch}
+                                    t={t}
+                                >
+                                    {input}
+                                </StageEditor>
+                            ) : (
+                                input
+                            )}
+                            <Tool
+                                icon={Trash2}
+                                label={t("Remove", "Удалить", "Видалити") + " · " + v.name}
+                                click={remove[i]}
+                            />
+                        </SortRow>
+                    );
+                })}
+                {name === "purchases" && (
+                    <StageEditor value="received" draft={record} change={patch} t={t}>
+                        <TextInput
+                            flex={1}
+                            label={t("Code", "Код", "Код")}
+                            value="received"
+                            readOnly
+                        />
+                    </StageEditor>
+                )}
+                {invalid && (
+                    <Text role="alert" c="red" size="sm">
+                        {t(
+                            "Use unique names of 1–120 characters.",
+                            "Укажите уникальные названия от 1 до 120 символов.",
+                            "Вкажіть унікальні назви від 1 до 120 символів.",
+                        )}
+                    </Text>
+                )}
+                {(name === "separators" || status) && valid.length > 0 && (
+                    <Select
+                        clearable
+                        label={
+                            status
+                                ? t("Default status", "Статус по умолчанию", "Типовий статус")
+                                : t(
+                                      "Default separator",
+                                      "Разделитель по умолчанию",
+                                      "Роздільник за замовчуванням",
+                                  )
+                        }
+                        data={valid}
+                        placeholder={valid[0]}
+                        value={next.defaultValue || null}
+                        onChange={choose}
+                    />
+                )}
+                {changes.length > 0 && (
+                    <>
+                        <b>{t("Stock changes", "Изменения остатков", "Зміни залишків")}</b>
+                        {changes.map((p) => (
+                            <small key={p.id}>
+                                {p.name} · {p.before} → {p.stock}
+                            </small>
+                        ))}
+                    </>
+                )}
+                <Group justify="space-between">
+                    <Button variant="default" leftSection={addIcon} onClick={add}>
+                        {t("Add", "Добавить", "Додати")}
+                    </Button>
+                    <Group>
+                        <Button variant="default" disabled={!draft} onClick={reset}>
                             {t("Cancel", "Отмена", "Скасувати")}
                         </Button>
-                        <Button onClick={submit} disabled={pending || !fields}>
+                        <Button loading={busy} onClick={submit} disabled={!draft || invalid}>
                             {t("Save", "Сохранить", "Зберегти")}
                         </Button>
                     </Group>
-                </>
-            ) : (
-                names.map((key) => (
-                    <button className="record" key={key} value={key} onClick={open}>
-                        <b>{t(...referenceLabels[key])}</b>
-                        <strong>{reference(entries, key).length}</strong>
-                    </button>
-                ))
-            )}
-        </Stack>
-    );
-}
-
-export function ValueList({
-    label,
-    value,
-    onChange,
-    t,
-    description,
-    error,
-    pending,
-}: {
-    label: string;
-    value: string;
-    onChange: (v: string) => void;
-    t: Translate;
-    description: string;
-    error?: string;
-    pending: (value: boolean) => void;
-}) {
-    const [input, setInput] = React.useState("");
-    const [target, edit] = React.useState<string | null>(null);
-    React.useEffect(() => pending(!!input.trim() || target !== null), [input, target, pending]);
-    const [invalid, fail] = React.useState(false);
-    const rows = React.useMemo(
-        () => (value ? value.split("\n").map((name, i) => ({ id: i + 1, name })) : []),
-        [value],
-    );
-    const save = (next: typeof rows) => onChange(next.map((r) => r.name).join("\n"));
-    const reset = () => {
-        setInput("");
-        edit(null);
-        fail(false);
-    };
-    const apply = () => {
-        const name = input.trim();
-        const next =
-            target === null
-                ? [...rows, { name, id: rows.length + 1 }]
-                : rows.map((r) => (r.name === target ? { ...r, name } : r));
-        if (!name || !parseList(next.map((r) => r.name).join("\n"))) {
-            fail(true);
-            return;
-        }
-        save(next);
-        reset();
-    };
-    return (
-        <Stack gap="sm">
-            <Group align="end" wrap="nowrap">
-                <TextInput
-                    flex={1}
-                    label={label}
-                    placeholder={t("Name", "Название", "Назва")}
-                    value={input}
-                    onChange={(e) => {
-                        setInput(e.currentTarget.value);
-                        fail(false);
-                    }}
-                    onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                            e.preventDefault();
-                            apply();
-                        }
-                    }}
-                />
-                <Button variant="default" onClick={apply}>
-                    {target === null
-                        ? t("Add", "Добавить", "Додати")
-                        : t("Apply", "Применить", "Застосувати")}
-                </Button>
-                {target !== null && (
-                    <Tool icon={X} label={t("Cancel", "Отмена", "Скасувати")} click={reset} />
-                )}
-            </Group>
-            <Text size="sm">{description}</Text>
-            {(invalid || error) && (
-                <Text role="alert" c="red" size="sm">
-                    {invalid
-                        ? t(
-                              "Use a unique name of 1–120 characters",
-                              "Укажите уникальное название от 1 до 120 символов",
-                              "Вкажіть унікальну назву від 1 до 120 символів",
-                          )
-                        : error}
-                </Text>
-            )}
-            {rows.map(({ name }, i) => (
-                <SortRow key={name} rows={rows} index={i} save={save} t={t}>
-                    <Text flex={1} className="listValue">
-                        {name}
-                    </Text>
-                    <Tool
-                        icon={Pencil}
-                        label={t("Edit", "Изменить", "Змінити") + " · " + name}
-                        click={() => {
-                            edit(name);
-                            setInput(name);
-                            fail(false);
-                        }}
-                    />
-                    <Tool
-                        icon={X}
-                        label={t("Remove", "Удалить", "Видалити") + " · " + name}
-                        click={() => {
-                            if (target === name) reset();
-                            save(rows.filter((r) => r.name !== name));
-                        }}
-                    />
-                </SortRow>
-            ))}
-        </Stack>
+                </Group>
+            </Stack>
+        </fieldset>
     );
 }

@@ -82,10 +82,83 @@ fn read_archive(file: &Path, dir: &Path) -> Result<String> {
     let lib = Library {
         db,
         root: dir.to_owned(),
+        staged_files: None,
     };
-    lib.parts()?;
-    lib.entries()?;
+    verify_snapshot(&lib, Some(dir))?;
+    for name in super::media::references(&lib.db)? {
+        super::photos::verify(&dir.join("images"), &name)?;
+    }
     lib.uuid()
+}
+
+pub(super) fn verify_snapshot(lib: &Library, files: Option<&Path>) -> Result<()> {
+    let db = &lib.db;
+    if db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? != 2 {
+        return Err("Unsupported library format".into());
+    }
+    let uuid = lib.uuid()?;
+    if uuid.len() != 32
+        || !uuid.bytes().all(|b| b.is_ascii_hexdigit())
+        || db.query_row("SELECT count(*) FROM library", [], |r| r.get::<_, i64>(0))? != 1
+    {
+        return Err("Invalid library ID".into());
+    }
+    for sql in [
+        "SELECT 1 FROM components WHERE id IS NOT json_extract(document,'$.id') OR revision IS NOT json_extract(document,'$.revision') OR name IS NOT json_extract(document,'$.name') OR category IS NOT json_extract(document,'$.category')",
+        "SELECT 1 FROM changes WHERE component_id IS NOT json_extract(document,'$.id') OR revision IS NOT json_extract(document,'$.revision')",
+        "SELECT 1 FROM entries WHERE id IS NOT json_extract(document,'$.id') OR revision IS NOT json_extract(document,'$.revision') OR kind IS NOT json_extract(document,'$.kind')",
+        "SELECT 1 FROM entries e WHERE kind='expense' AND NOT EXISTS(SELECT 1 FROM entries p WHERE p.kind='project' AND p.id=json_extract(e.document,'$.project'))",
+        "SELECT 1 FROM stock WHERE balance<0 OR balance>9007199254740991",
+    ] {
+        if db.prepare(sql)?.exists([])? {
+            return Err("Inconsistent library documents".into());
+        }
+    }
+    let mut verified = super::assets::Verified::default();
+    for table in ["components", "changes"] {
+        let mut q = db.prepare(&format!("SELECT document FROM {table}"))?;
+        for doc in q.query_map([], |r| r.get::<_, String>(0))? {
+            let part = serde_json::from_str::<super::Part>(&doc?)?;
+            super::assets::check_crops(&part.photos, &part.crops)?;
+            for name in &part.photos {
+                super::photos::check_name(name)?;
+            }
+            verified.check(files, &part.documents)?;
+        }
+    }
+    super::project_history::verify(db)?;
+    lib.category_rules()?;
+    let mut q = db.prepare("SELECT document FROM entries")?;
+    let mut positions =
+        db.prepare("SELECT component_id,quantity,movement FROM positions WHERE entry_id=?")?;
+    for row in q.query_map([], |r| r.get::<_, String>(0))? {
+        let entry: super::Entry = serde_json::from_str(&row?)?;
+        entry.check_organizers()?;
+        if entry.kind != super::Kind::Project
+            && (!entry.documents.is_empty() || !entry.crops.is_empty())
+        {
+            return Err("Invalid document".into());
+        }
+        super::assets::check_crops(&entry.photos, &entry.crops)?;
+        for name in &entry.photos {
+            super::photos::check_name(name)?;
+        }
+        verified.check(files, &entry.documents)?;
+        let movement = super::ledger::movement(db, &entry)?;
+        let mut expected = super::ledger::quantities(&entry)?;
+        let mut rows = positions.query([entry.id])?;
+        while let Some(row) = rows.next()? {
+            if expected.remove(&row.get::<_, i64>(0)?) != Some(row.get::<_, i64>(1)?)
+                || movement != row.get::<_, i64>(2)?
+            {
+                return Err("Inconsistent stock movement".into());
+            }
+        }
+        if !expected.is_empty() {
+            return Err("Missing stock movement".into());
+        }
+    }
+    Ok(())
 }
 
 pub fn restore(archive: &Path, parent: &Path) -> Result<PathBuf> {
@@ -102,18 +175,32 @@ pub fn restore(archive: &Path, parent: &Path) -> Result<PathBuf> {
 impl Library {
     pub fn revision(&self) -> Result<String> {
         let tx = self.db.unchecked_transaction()?;
+        Self::version(&tx)
+    }
+    pub fn snapshot(&self) -> Result<(String, Vec<super::Part>, Vec<super::Entry>)> {
+        let tx = self.db.unchecked_transaction()?;
+        Ok((Self::version(&tx)?, self.cards()?, self.entries()?))
+    }
+    fn version(tx: &Connection) -> Result<String> {
         let counts: String = tx.query_row(
             "SELECT (SELECT COUNT(*) FROM changes)||'-'||
              (SELECT coalesce(SUM(revision),0) FROM entries)",
             [],
             |r| r.get(0),
         )?;
-        let generation = super::removal::generation(&tx)?;
+        let generation = super::removal::generation(tx)?;
         Ok(if generation == 0 {
             counts
         } else {
             format!("{counts}-{generation}")
         })
+    }
+    /// Copies share their database ID but have separate backup histories.
+    pub fn archive_key(uuid: &str, path: &Path) -> String {
+        let root = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+        let digest = Sha256::digest(root.as_os_str().as_encoded_bytes());
+        let tag: String = digest[..12].iter().map(|v| format!("{v:02x}")).collect();
+        format!("{uuid}-{tag}")
     }
     pub fn archive(&self, folder: &Path) -> Result<PathBuf> {
         if folder
@@ -168,7 +255,8 @@ impl Library {
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
             .as_millis();
-        let dest = folder.join(format!("DIYCat-{uuid}-{timestamp}.zip"));
+        let key = Self::archive_key(&uuid, &self.root);
+        let dest = folder.join(format!("DIYCat-{key}-{timestamp}.zip"));
         temp.persist_noclobber(&dest)?;
         Ok(dest)
     }
@@ -255,7 +343,7 @@ mod tests {
         let target = tempfile::tempdir()?;
         let mut lib = Library::create(source.path())?;
         lib.save_entry(serde_json::from_value(serde_json::json!({"id":-1,"revision":0,"kind":"category","name":"C","fields":["Voltage"]}))?)?;
-        lib.save(crate::Part {
+        lib.save_card(crate::Part {
             id: -1,
             name: "A".into(),
             category: "C".into(),
@@ -265,7 +353,7 @@ mod tests {
         assert!(lib.archive(source.path()).is_err());
         let zip = lib.archive(target.path())?;
         let copy = restore(&zip, target.path())?;
-        assert_eq!(Library::open(&copy)?.parts()?[0].name, "A");
+        assert_eq!(Library::open(&copy)?.cards()?[0].name, "A");
         assert_eq!(Library::open(&copy)?.entries()?[0].fields, ["Voltage"]);
         assert_eq!(
             fs::read_to_string(copy.join("datasheets/test.pdf"))?,

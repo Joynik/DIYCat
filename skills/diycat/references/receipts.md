@@ -1,7 +1,9 @@
 # Explicit legacy receipt migration
 
 Only use an installed CLI advertising `legacy-purchases`. Require a separate migration request. Use
-mapped standalone Django Purchase rows only. Exclude order lines, expenses and stock totals. Verify
+mapped standalone Django Purchase rows only. Use [new records](records.md) for ordinary purchases.
+Exclude order lines, expenses and stock totals. A delivery can appear in more than one source.
+Reconcile it once before posting. Keep a local map of source IDs to saved component IDs. Verify
 local IDs with `get`. Each row creates a received order and changes stock.
 
 Supply a local JSON array of up to 5,000 rows. Use unit prices in UAH kopecks.

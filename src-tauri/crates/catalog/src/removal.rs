@@ -1,10 +1,11 @@
 //! Revision-checked removal. Never unlink media shared by another record or revision.
 use super::{Library, Result};
-use rusqlite::{Connection, TransactionBehavior, params};
-use serde::Deserialize;
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Target {
     Component,
@@ -57,17 +58,66 @@ pub(super) fn generation(db: &Connection) -> Result<i64> {
     Ok(state(db)?.2)
 }
 
+pub(super) const INSTALL: &str = "CREATE TABLE IF NOT EXISTS removal_state(
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                component INTEGER NOT NULL,
+                entry INTEGER NOT NULL,
+                generation INTEGER NOT NULL
+             ) STRICT;";
+
 impl Library {
     pub fn remove_record(&mut self, request: Removal) -> Result<()> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        Self::remove_in(&tx, request)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn review_removal(
+        &mut self,
+        kind: Target,
+        id: i64,
+        revision: i64,
+        confirm: Option<&str>,
+    ) -> Result<Value> {
+        self.reviewed(("remove",kind,id,revision),confirm,|tx,_,_|{
+            let component=matches!(kind,Target::Component);
+            let query=if component {"SELECT document FROM components WHERE id=? AND revision=?"}else{"SELECT document FROM entries WHERE id=? AND revision=?"};
+            let doc:String=tx.query_row(query,params![id,revision],|r|r.get(0)).optional()?.ok_or("Missing record or stale revision")?;
+            let doc:Value=serde_json::from_str(&doc)?;
+            let history = match kind {
+                Target::Component => tx.query_row("SELECT count(*) FROM changes WHERE component_id=?",[id],|r|r.get::<_,i64>(0))?,
+                Target::Project if tx.table_exists(None,"project_changes")? => tx.query_row("SELECT count(*) FROM project_changes WHERE project_id=?",[id],|r|r.get(0))?,
+                _ => 0,
+            };
+            let before=json!({"kind":kind,"id":id,"revision":revision,"name":doc["name"],
+                "photos":doc["photos"].as_array().map_or(0,Vec::len),
+                "documents":doc["documents"].as_array().map_or(0,Vec::len),
+                "history":history});
+            let mut balances=BTreeMap::new();
+            if matches!(kind,Target::Purchase|Target::Expense){
+                balances=tx.prepare("SELECT component_id,balance FROM positions JOIN stock USING(component_id) WHERE entry_id=? AND movement<>0")?
+                    .query_map([id],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+            }
+            Self::remove_in(tx, Removal{kind,id,revision,balances:balances.clone()})?;
+            let mut changes=Vec::new();
+            for (component,prior) in balances {
+                let after=tx.query_row("SELECT balance FROM stock WHERE component_id=?",[component],|r|r.get::<_,i64>(0)).optional()?.unwrap_or_default();
+                changes.push(json!({"component":component,"before":prior,"after":after}));
+            }
+            Ok(json!({"operation":"remove","before":before,"after":null,"balances":changes}))
+        })
+    }
+
+    fn remove_in(tx: &Connection, request: Removal) -> Result<()> {
         let Removal {
             kind,
             id,
             revision,
             balances,
         } = request;
-        let tx = self
-            .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let component = matches!(kind, Target::Component);
         let stale = "Record or stock changed. Refresh the library and review again.";
         match kind {
@@ -145,6 +195,11 @@ impl Library {
                         if !expense && balance < quantity {
                             return Err("Removing this receipt would make stock negative.".into());
                         }
+                        if expense && balance > super::MAX_SAFE - quantity {
+                            return Err(
+                                "Removing this expense would exceed the stock limit.".into()
+                            );
+                        }
                         affected.insert(part, balance);
                     }
                     if (expense && affected.is_empty()) || balances != affected {
@@ -155,14 +210,7 @@ impl Library {
                 tx.execute("DELETE FROM entries WHERE id=?", [id])?;
             }
         }
-        tx.execute_batch(
-            "CREATE TABLE IF NOT EXISTS removal_state(
-                id INTEGER PRIMARY KEY CHECK(id=1),
-                component INTEGER NOT NULL,
-                entry INTEGER NOT NULL,
-                generation INTEGER NOT NULL
-             ) STRICT;",
-        )?;
+        tx.execute_batch(INSTALL)?;
         tx.execute(
             "INSERT INTO removal_state VALUES(1,?,?,1)
              ON CONFLICT(id) DO UPDATE SET
@@ -173,7 +221,6 @@ impl Library {
                 if component { 0 } else { id }
             ],
         )?;
-        tx.commit()?;
         Ok(())
     }
 }
@@ -192,7 +239,7 @@ mod tests {
         }
     }
     fn part(lib: &mut Library, name: &str) -> Result<Part> {
-        lib.save(Part {
+        lib.save_card(Part {
             id: -1,
             name: name.into(),
             category: "Test".into(),
@@ -260,7 +307,7 @@ mod tests {
         let root = tempfile::tempdir()?;
         let mut lib = Library::create(root.path())?;
         let original = part(&mut lib, "A")?;
-        let card = lib.save(original)?;
+        let card = lib.save_card(original)?;
         assert!(
             lib.remove_record(request(Target::Component, card.id, 1))
                 .is_err()
@@ -296,7 +343,7 @@ mod tests {
             backup.path(),
         )?)?;
         assert!(part(&mut restored, "B")?.id > card.id);
-        assert!(restored.save(card).is_err());
+        assert!(restored.save_card(card).is_err());
         Ok(())
     }
     #[test]

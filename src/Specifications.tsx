@@ -1,5 +1,4 @@
 import {
-    Accordion,
     Autocomplete,
     Button,
     Group,
@@ -10,16 +9,15 @@ import {
     Stack,
     Switch,
     TagsInput,
-    Text,
     Textarea,
     TextInput,
 } from "@mantine/core";
+import { X } from "lucide-react";
 import * as React from "react";
 
-import { X, SlidersHorizontal } from "lucide-react";
-import { Tool } from "./ui";
 import { SortRow } from "./SortRow";
 import { choices, fieldRule, isKind, issue, kinds, plain, type Rule, type Rules } from "./specs";
+import { Tool } from "./ui";
 import type { Translate } from "./ui";
 
 type Props = {
@@ -153,11 +151,17 @@ export function Specification({
 }) {
     const select = React.useCallback(
         (v: string | null) => {
-            if (v) {
-                changeUnit(name, v);
-            }
+            changeUnit(name, v ?? "");
         },
         [changeUnit, name],
+    );
+    const clearProps = React.useMemo(
+        () => ({
+            "aria-hidden": false,
+            tabIndex: 0,
+            "aria-label": t("Clear unit", "Очистить единицу", "Очистити одиницю"),
+        }),
+        [t],
     );
     const setBefore = React.useCallback(
         (v: string) => changeSign(name, "signBefore", v),
@@ -167,7 +171,15 @@ export function Specification({
         (v: string) => changeSign(name, "signAfter", v),
         [changeSign, name],
     );
-    const update = React.useCallback((_: string, v: string) => change(name, v), [change, name]);
+    const update = React.useCallback(
+        (_: string, v: string) => {
+            change(name, v);
+            if (v.trim() && !unit && rule.units.length) {
+                changeUnit(name, rule.units[0]);
+            }
+        },
+        [change, name, unit, rule.units, changeUnit],
+    );
     return (
         <Stack gap="xs">
             <Group wrap="nowrap" align="end" gap="xs">
@@ -181,17 +193,18 @@ export function Specification({
                         submitted={submitted}
                     />
                 </div>
-                {rule.units.length > 1 ? (
+                {rule.units.length > 0 && (
                     <Select
                         w="30%"
                         allowDeselect={false}
+                        clearable={!value.trim()}
+                        clearButtonProps={clearProps}
+                        placeholder={t("None", "Нет", "Немає")}
                         label={t("Unit", "Единица", "Одиниця")}
                         data={rule.units}
-                        value={unit}
+                        value={unit || null}
                         onChange={select}
                     />
-                ) : (
-                    unit && <Text>{unit}</Text>
                 )}
             </Group>
             {rule.kind === "number" && (rule.allowSignBefore || rule.allowSignAfter) && (
@@ -222,6 +235,7 @@ export function Specification({
     );
 }
 type Config = {
+    done: () => void;
     rename: (from: string, to: string) => boolean;
     lists: { units: string[]; signs: string[]; separators: string[]; defaultSeparator: string };
     t: Translate;
@@ -229,7 +243,7 @@ type Config = {
     rule: Rule;
     update: (name: string, rule: Rule) => void;
 };
-function Configure({ lists, t, name, rule, update, rename }: Config) {
+function Configure({ done, lists, t, name, rule, update, rename }: Config) {
     const [next, setNext] = React.useState(name);
     const [conflict, fail] = React.useState(false);
     const changeName = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
@@ -237,10 +251,14 @@ function Configure({ lists, t, name, rule, update, rename }: Config) {
         fail(false);
     }, []);
     const applyName = React.useCallback(() => {
+        if (next.trim() === name) {
+            done();
+            return;
+        }
         if (!rename(name, next.trim())) {
             fail(true);
         }
-    }, [rename, name, next]);
+    }, [done, rename, name, next]);
     const types = React.useMemo(
         () => Object.entries(kinds).map(([value, title]) => ({ value, label: t(...title) })),
         [t],
@@ -280,116 +298,121 @@ function Configure({ lists, t, name, rule, update, rename }: Config) {
     );
     const min = React.useCallback((v: number | string) => patch({ min: String(v) }), [patch]);
     const max = React.useCallback((v: number | string) => patch({ max: String(v) }), [patch]);
-    const error = issue(rule, rule.initial, t, true);
     return (
-        <Accordion.Item value={name}>
-            <Accordion.Control icon={<SlidersHorizontal size={16} />}>
-                <Group justify="space-between">
-                    <b>{name}</b>
-                    <Text size="sm" c={error ? "red" : undefined}>
-                        {t(...kinds[rule.kind])}
-                        {rule.required ? " *" : ""} {rule.units.join(" / ")}
-                    </Text>
-                </Group>
-            </Accordion.Control>
-            <Accordion.Panel>
-                <Stack>
-                    <Group align="end">
-                        <TextInput
-                            flex={1}
-                            label={t("Field name", "Название поля", "Назва поля")}
-                            value={next}
-                            maxLength={120}
-                            onChange={changeName}
-                            error={
-                                conflict
-                                    ? t("Name already used", "Название занято", "Назва зайнята")
-                                    : undefined
-                            }
-                        />
-                        <Button
-                            type="button"
-                            variant="default"
-                            disabled={!next.trim() || next.trim() === name}
-                            onClick={applyName}
-                        >
-                            {t("Rename", "Переименовать", "Перейменувати")}
-                        </Button>
-                    </Group>
-                    <SimpleGrid cols={2}>
-                        <Select
-                            label={t("Field type", "Тип поля", "Тип поля")}
-                            value={rule.kind}
-                            data={types}
-                            allowDeselect={false}
-                            onChange={type}
-                        />
-                        <TagsInput
-                            label={t(
-                                "Units · first is the default",
-                                "Единицы · первая по умолчанию",
-                                "Одиниці · перша за замовчуванням",
-                            )}
-                            data={lists.units}
-                            value={rule.units}
-                            onChange={units}
-                        />
-                    </SimpleGrid>
-                    {rule.kind === "number" && (
-                        <SimpleGrid cols={2}>
-                            <Autocomplete
-                                maxLength={120}
-                                label={t("Before number", "Перед числом", "Перед числом")}
-                                value={rule.prefix ?? ""}
-                                data={lists.signs}
-                                onChange={prefix}
-                            />
-                            <Autocomplete
-                                maxLength={120}
-                                label={t("After number", "После числа", "Після числа")}
-                                value={rule.suffix ?? ""}
-                                data={lists.signs}
-                                onChange={suffix}
-                            />
-                        </SimpleGrid>
+        <Stack className="fieldConfig">
+            <Group justify="space-between">
+                <h2>{name || t("New field", "Новое поле", "Нове поле")}</h2>
+                {!name && (
+                    <Button variant="default" onClick={done}>
+                        {t("Cancel", "Отмена", "Скасувати")}
+                    </Button>
+                )}
+                <Button
+                    variant={name ? "default" : "filled"}
+                    disabled={!next.trim()}
+                    onClick={applyName}
+                >
+                    {!name
+                        ? t("Add", "Добавить", "Додати")
+                        : next.trim() === name
+                          ? t("Done", "Готово", "Готово")
+                          : t("Rename", "Переименовать", "Перейменувати")}
+                </Button>
+            </Group>
+            <SimpleGrid cols={2}>
+                <TextInput
+                    flex={1}
+                    label={t("Field name", "Название поля", "Назва поля")}
+                    value={next}
+                    maxLength={120}
+                    onChange={changeName}
+                    error={
+                        conflict
+                            ? t("Name already used", "Название занято", "Назва зайнята")
+                            : undefined
+                    }
+                />
+                <Select
+                    label={t("Field type", "Тип поля", "Тип поля")}
+                    value={rule.kind}
+                    data={types}
+                    allowDeselect={false}
+                    onChange={type}
+                />
+                <TagsInput
+                    label={t(
+                        "Units · first is the default",
+                        "Единицы · первая по умолчанию",
+                        "Одиниці · перша за замовчуванням",
                     )}
-                    {rule.kind === "range" && (
-                        <Autocomplete
-                            maxLength={120}
-                            label={t(
-                                "Range separator",
-                                "Разделитель диапазона",
-                                "Роздільник діапазону",
-                            )}
-                            placeholder={lists.defaultSeparator}
-                            data={lists.separators}
-                            value={rule.separator ?? ""}
-                            onChange={separator}
-                        />
-                    )}
-                    {(rule.kind === "radio" || rule.kind === "checkbox") && (
-                        <TagsInput
-                            label={t("Choices", "Варианты", "Варіанти")}
-                            value={rule.options}
-                            onChange={options}
-                        />
-                    )}
-                    {rule.kind === "number" && (
-                        <SimpleGrid cols={2}>
-                            <NumberInput
-                                hideControls
-                                label={t("Minimum", "Минимум", "Мінімум")}
-                                value={rule.min}
-                                onChange={min}
-                            />
-                            <NumberInput
-                                hideControls
-                                label={t("Maximum", "Максимум", "Максимум")}
-                                value={rule.max}
-                                onChange={max}
-                            />
-                        </SimpleGrid>
-                    )}
+                    data={lists.units}
+                    value={rule.units}
+                    onChange={units}
+                />
+                <Value
+                    t={t}
+                    name={name}
+                    rule={rule}
+                    value={rule.initial}
+                    change={initial}
+                    submitted
+                    definition
+                />
+            </SimpleGrid>
+            {rule.kind === "number" && (
+                <SimpleGrid cols={2}>
+                    <Autocomplete
+                        maxLength={120}
+                        label={t("Before number", "Перед числом", "Перед числом")}
+                        value={rule.prefix ?? ""}
+                        data={lists.signs}
+                        onChange={prefix}
+                    />
+                    <Autocomplete
+                        maxLength={120}
+                        label={t("After number", "После числа", "Після числа")}
+                        value={rule.suffix ?? ""}
+                        data={lists.signs}
+                        onChange={suffix}
+                    />
+                </SimpleGrid>
+            )}
+            {rule.kind === "range" && (
+                <Autocomplete
+                    maxLength={120}
+                    label={t("Range separator", "Разделитель диапазона", "Роздільник діапазону")}
+                    placeholder={lists.defaultSeparator}
+                    data={lists.separators}
+                    value={rule.separator ?? ""}
+                    onChange={separator}
+                />
+            )}
+            {(rule.kind === "radio" || rule.kind === "checkbox") && (
+                <TagsInput
+                    label={t("Choices", "Варианты", "Варіанти")}
+                    value={rule.options}
+                    onChange={options}
+                />
+            )}
+            {rule.kind === "number" && (
+                <SimpleGrid cols={2}>
+                    <NumberInput
+                        hideControls
+                        label={t("Minimum", "Минимум", "Мінімум")}
+                        value={rule.min}
+                        onChange={min}
+                    />
+                    <NumberInput
+                        hideControls
+                        label={t("Maximum", "Максимум", "Максимум")}
+                        value={rule.max}
+                        onChange={max}
+                    />
+                </SimpleGrid>
+            )}
+            {["number", "pair", "range", "radio", "checkbox"].includes(rule.kind) && (
+                <>
+                    {" "}
                     <SimpleGrid cols={2}>
                         {rule.kind === "number" && (
                             <>
@@ -474,36 +497,40 @@ function Configure({ lists, t, name, rule, update, rename }: Config) {
                             />
                         )}
                     </SimpleGrid>
-                    <Value
-                        t={t}
-                        name={name}
-                        rule={rule}
-                        value={rule.initial}
-                        change={initial}
-                        submitted
-                        definition
-                    />
-                    <Switch
-                        name="showNoWhenEmpty"
-                        label={t(
-                            "Show “No” when empty",
-                            "Показывать «Нет» для пустого поля",
-                            "Показувати «Ні» для порожнього поля",
-                        )}
-                        checked={!!rule.showNoWhenEmpty}
-                        onChange={toggle}
-                    />
-                    <Switch
-                        label={t("Required", "Обязательное поле", "Обов’язкове поле")}
-                        checked={rule.required}
-                        onChange={required}
-                    />
-                </Stack>
-            </Accordion.Panel>
-        </Accordion.Item>
+                </>
+            )}
+            <SimpleGrid cols={2}>
+                <Switch
+                    name="showNoWhenEmpty"
+                    label={t(
+                        "Show “No” when empty",
+                        "Показывать «Нет» для пустого поля",
+                        "Показувати «Ні» для порожнього поля",
+                    )}
+                    checked={!!rule.showNoWhenEmpty}
+                    onChange={toggle}
+                />
+                <Switch
+                    label={t("Required", "Обязательное поле", "Обов’язкове поле")}
+                    checked={rule.required}
+                    onChange={required}
+                />
+            </SimpleGrid>
+            <Stack className="defaultPreview">
+                <b>{t("Default value", "Значение по умолчанию", "Типове значення")}</b>
+                <Value t={t} name={name} rule={rule} value={rule.initial} change={initial} />
+            </Stack>
+        </Stack>
     );
 }
 export function Definitions({
+    selected,
+    select,
+    children,
+    adding,
+    start,
+    cancel,
+    error,
     rename,
     reorder,
     lists,
@@ -514,37 +541,102 @@ export function Definitions({
 }: {
     t: Translate;
     names: string[];
+    selected: string;
+    select: (name: string) => void;
+    children: React.ReactNode;
+    adding: Rule | null;
+    start: () => void;
+    cancel: () => void;
+    error?: React.ReactNode;
     rename: Config["rename"];
     reorder: (names: string[]) => void;
     lists: Config["lists"];
     rules: Rules;
     update: Config["update"];
 }) {
+    const general = React.useCallback(() => select(""), [select]);
+    const pickField = React.useCallback(
+        (e: React.MouseEvent<HTMLButtonElement>) => select(e.currentTarget.value),
+        [select],
+    );
+    const remove = React.useMemo(
+        () => names.map((name) => () => reorder(names.filter((n) => n !== name))),
+        [names, reorder],
+    );
     const fields = React.useMemo(() => names.map((name, i) => ({ name, id: i + 1 })), [names]);
     const move = React.useCallback(
         (next: typeof fields) => reorder(next.map((row) => row.name)),
         [reorder],
     );
+    const configuring = !!adding || (!!selected && names.includes(selected));
     return (
-        <Accordion keepMounted={false} variant="contained" className="fieldOrder">
-            {names.map((name, index) => (
-                <SortRow rows={fields} index={index} save={move} t={t} key={name}>
-                    <Configure
-                        rename={rename}
-                        lists={lists}
-                        key={name}
-                        t={t}
-                        name={name}
-                        rule={fieldRule(rules, name)}
-                        update={update}
-                    />
-                    <Tool
-                        icon={X}
-                        label={t("Remove", "Удалить", "Видалити") + " · " + name}
-                        click={() => reorder(names.filter((n) => n !== name))}
-                    />
-                </SortRow>
-            ))}
-        </Accordion>
+        <div className="formColumns">
+            <Stack className="formRail fieldOrder" gap="xs" inert={!!adding}>
+                <button
+                    type="button"
+                    className="fieldChoice"
+                    aria-pressed={!adding && !selected}
+                    onClick={general}
+                >
+                    {t("General", "Общие параметры", "Загальні параметри")}
+                </button>
+                <b className="fieldGroupTitle">
+                    {t("Specifications", "Характеристики", "Характеристики")}
+                </b>
+                {names.map((name, index) => {
+                    const rule = fieldRule(rules, name);
+                    return (
+                        <SortRow
+                            scope="fields"
+                            rows={fields}
+                            index={index}
+                            save={move}
+                            t={t}
+                            key={name}
+                        >
+                            <button
+                                type="button"
+                                className="fieldChoice"
+                                aria-pressed={!adding && name === selected}
+                                value={name}
+                                onClick={pickField}
+                            >
+                                {name}
+                                {rule.required ? " *" : ""}
+                                <small
+                                    role={issue(rule, rule.initial, t, true) ? "alert" : undefined}
+                                >
+                                    {t(...kinds[rule.kind])} {rule.units.join(" / ")}
+                                </small>
+                            </button>
+                            <Tool
+                                icon={X}
+                                label={t("Remove", "Удалить", "Видалити") + " · " + name}
+                                click={remove[index]}
+                            />
+                        </SortRow>
+                    );
+                })}
+                {!adding && (
+                    <Button variant="default" onClick={start}>
+                        + {t("Add field", "Добавить поле", "Додати поле")}
+                    </Button>
+                )}
+                {error && <small role="alert">{error}</small>}
+            </Stack>
+            <React.Activity mode={configuring ? "hidden" : "visible"}>{children}</React.Activity>
+            {configuring && (
+                <Configure
+                    key={adding ? "" : selected}
+                    done={adding ? cancel : general}
+                    name={adding ? "" : selected}
+                    rule={adding ?? fieldRule(rules, selected)}
+                    update={update}
+                    lists={lists}
+                    t={t}
+                    rename={rename}
+                />
+            )}
+        </div>
     );
 }

@@ -1,0 +1,142 @@
+async function measure({ mode, step, batches }) {
+    let photoButton;
+    async function settings() {
+        await nav(9);
+        const panel = find(".preferences");
+        check(
+            panel && !panel.closest("[inert]") && panel.getBoundingClientRect().height > 0,
+            "settings",
+        );
+        check(
+            find('.preferences [role="tab"][aria-selected="true"]')?.textContent.trim() ===
+                "Interface",
+            "default panel",
+        );
+        check(!row(), "catalog inert");
+        checkSettingsMenu(panel);
+        if (mode === "interface") {
+            return;
+        }
+        const tab = [...document.querySelectorAll('[role="tab"]')].find(
+            (el) => el.textContent.trim() === "Library",
+        );
+        check(tab, "Library tab");
+        tab.click();
+        await Promise.resolve();
+        await until(
+            () => panel.querySelectorAll('.libraryChoice input[role="combobox"]:not(:disabled)').length === 2,
+            "library selectors",
+        );
+        check(find(".librarySelectors").getBoundingClientRect().height > 0, "library layout");
+        if (mode === "library") {
+            const button = [...panel.querySelectorAll("button")].find(
+                (el) => el.textContent.trim() === "Check",
+            );
+            check(button && !button.closest("[inert]"), "photo check missing");
+            photoButton ??= new WeakRef(button);
+            check(photoButton.deref() === button, "photo control recreated");
+        }
+    }
+    async function open(name) {
+        await settings();
+        find('.libraryChoice input[role="combobox"]').click();
+        const option = () => [...document.querySelectorAll('[role="option"]')].find(
+            (el) => el.textContent.trim() === name,
+        );
+        await until(option, "library target");
+        option().click();
+        const confirm = () => [...document.querySelectorAll('[role="dialog"] button')].find(
+            (el) => el.textContent.trim() === "Open",
+        );
+        await until(confirm, "switch confirmation");
+        confirm().click();
+        await until(
+            () =>
+                current() === "1" &&
+                find(".sidebarInfo dd")?.innerText === name &&
+                !find(".sidebarInfo dd").closest("[inert]"),
+            "switch",
+        );
+        check(find("#root").getBoundingClientRect().height > 0, "catalog layout");
+    }
+    try {
+        await until(row, "startup");
+        check(
+            find(".sidebarInfo dd").innerText === "Catalog" &&
+                document.body.innerText.includes("10000"),
+            "fixture",
+        );
+        await pulse({ stage: "first", n: 0 }, 500);
+        let n = 0,
+            sampled = 0,
+            finalized = 0;
+        const initial = new WeakRef(row());
+        const registry = new FinalizationRegistry(() => finalized++);
+        const watch = () => registry.register(row(), ++sampled);
+        const durations = [];
+        function sample(stage, pause = 0) {
+            const sorted = durations.toSorted((a, b) => a - b);
+            return pulse(
+                {
+                    stage,
+                    n,
+                    sampled,
+                    finalized,
+                    reused: !!row() && initial.deref() === row(),
+                    median_ms: sorted[sorted.length >> 1] ?? 0,
+                    dom: document.getElementsByTagName("*").length,
+                    decoded: [...document.images].filter((x) => x.naturalWidth).length,
+                },
+                pause,
+            );
+        }
+        watch();
+        await sample("start");
+        // Every transition depends on the preceding render and must finish before sampling.
+        for await (const batch of Array(batches).keys()) {
+            check(n === batch * step, "batch count");
+            for await (const j of Array(step).keys()) {
+                const start = performance.now();
+                if (mode === "switch") {
+                    await open("Second");
+                    check(!row(), "empty library");
+                    await open("Catalog");
+                } else {
+                    if (mode === "projects") {
+                        await nav(3);
+                        check(find(".journalTable tbody")?.textContent.includes("Workspace"), "project");
+                    } else if (mode === "categories") {
+                        await nav(2);
+                    } else {
+                        await settings();
+                    }
+                    await nav(1);
+                }
+                check(row()?.textContent.includes("Chip"), "component");
+                durations[n % 100] = performance.now() - start;
+                n++;
+                if (n % (mode === "switch" ? 2 : 10) === 0) {
+                    if (initial.deref() !== row()) {
+                        watch();
+                    }
+                    await pulse();
+                }
+                if (n % 100 === 0 && j + 1 < step) {
+                    await sample("progress");
+                }
+            }
+            await sample("active", 7000);
+            await sample("idle7");
+        }
+        await pulse(null, 20000);
+        await sample("idle27");
+        await nav(2);
+        await pulse(null, 7000);
+        await sample("evicted");
+        await pulse({ stage: "done", n });
+    } catch (e) {
+        await pulse({ stage: "error", error: String(e), stack: e.stack?.slice(0, 350) });
+    }
+}
+
+void measure("PROBE_OPTIONS");

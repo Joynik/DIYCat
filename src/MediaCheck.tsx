@@ -3,28 +3,46 @@ import { invoke } from "@tauri-apps/api/core";
 import * as React from "react";
 
 import { errorMessage } from "./errors";
+import { latestRead } from "./latestRead";
 import type { Translate } from "./ui";
 type Report = { referenced: number; broken: string[]; unused: string[]; removed: number };
-export function MediaCheck({ uuid, t, locked }: { uuid: string; t: Translate; locked: boolean }) {
+export function MediaCheck({
+    uuid,
+    path,
+    t,
+    locked,
+    visible,
+}: {
+    uuid: string;
+    path: string;
+    t: Translate;
+    locked: boolean;
+    visible: boolean;
+}) {
     const [report, set] = React.useState<Report | null>(null);
     const [review, show] = React.useState(false);
     const [busy, wait] = React.useState(false);
     const [error, fail] = React.useState("");
+    // Preserve the button across visits, but discard the previous scan and late replies.
+    const [inspection] = React.useState(() =>
+        latestRead<Report>(set, (reason) => fail(String(reason))),
+    );
+    React.useLayoutEffect(() => (visible ? inspection.cancel : undefined), [inspection, visible]);
+    if (!visible && (report || error || review)) {
+        set(null);
+        fail("");
+        show(false);
+    }
     const run = React.useCallback(
         async (confirmed: string[] | null) => {
             wait(true);
             fail("");
             set(null);
             show(false);
-            try {
-                set(await invoke<Report>("inspect_media", { uuid, confirmed }));
-            } catch (reason) {
-                fail(String(reason));
-            } finally {
-                wait(false);
-            }
+            await inspection.run(() => invoke<Report>("inspect_media", { uuid, path, confirmed }));
+            wait(false);
         },
-        [uuid],
+        [uuid, path, inspection],
     );
     const scan = React.useCallback(() => void run(null), [run]);
     const open = React.useCallback(() => show(true), []);
@@ -36,9 +54,14 @@ export function MediaCheck({ uuid, t, locked }: { uuid: string; t: Translate; lo
     }, [report, run]);
     return (
         <Stack>
-            <Button variant="default" disabled={locked} loading={busy} onClick={scan}>
-                {t("Check photos", "Проверить фотографии", "Перевірити фотографії")}
-            </Button>
+            <div className="optionRow">
+                <b>
+                    {t("Photos and documents", "Фотографии и документы", "Фотографії та документи")}
+                </b>
+                <Button variant="default" disabled={locked} loading={busy} onClick={scan}>
+                    {t("Check", "Проверить", "Перевірити")}
+                </Button>
+            </div>
             {error && <p role="alert">{errorMessage(error, t)}</p>}
             {report && (
                 <>

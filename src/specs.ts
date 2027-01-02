@@ -45,16 +45,19 @@ export const plain: Rule = {
 export function fieldRule(rules: Rules | undefined, key: string) {
     return rules && Object.hasOwn(rules, key) ? rules[key] : plain;
 }
-export function inheritedRules(path: Entry[] | undefined): Rules {
-    const result = new Map<string, Rule>();
+export function inheritedSources(path: Entry[] | undefined) {
+    const result = new Map<string, { key: string; owner: Entry; rule: Rule }>();
     for (const row of path ?? []) {
         for (const key of row.fields) {
             if (!result.has(key)) {
-                result.set(key, fieldRule(row.rules, key));
+                result.set(key, { key, owner: row, rule: fieldRule(row.rules, key) });
             }
         }
     }
-    return Object.fromEntries(result);
+    return Array.from(result.values());
+}
+export function inheritedRules(path: Entry[] | undefined): Rules {
+    return Object.fromEntries(inheritedSources(path).map(({ key, rule }) => [key, rule]));
 }
 export function defaults(rules: Rules, part?: Part) {
     const values = new Map(Object.entries(part?.values ?? {}));
@@ -63,7 +66,7 @@ export function defaults(rules: Rules, part?: Part) {
         if (!values.has(key) && rule.initial !== "") {
             values.set(key, rule.initial);
         }
-        if (!units.has(key) && rule.units.length) {
+        if (!units.has(key) && rule.units.length && values.get(key)?.trim()) {
             units.set(key, rule.units[0]);
         }
     }
@@ -209,17 +212,51 @@ export function previewFields(schema: Rules, part: Part, t: Translate, separator
     const { values, units } = defaults(schema, part);
     const keys = new Set([...Object.keys(schema), ...Object.keys(values)]);
     return Object.fromEntries(
-        Array.from(keys, (key) => [
-            key,
-            displayValue(
-                fieldRule(schema, key),
-                get(values, key),
-                get(units, key),
-                t,
-                get(part.signBefore, key),
-                get(part.signAfter, key),
-                separator,
-            ),
-        ]),
+        Array.from(keys, (key) => {
+            const rule = fieldRule(schema, key);
+            const unit = get(units, key);
+            const labelUnit = rule.kind === "checkbox" && unit && choices(get(values, key))?.length;
+            return [
+                labelUnit ? key + " (" + unit + ")" : key,
+                displayValue(
+                    rule,
+                    get(values, key),
+                    labelUnit ? "" : unit,
+                    t,
+                    get(part.signBefore, key),
+                    get(part.signAfter, key),
+                    separator,
+                ),
+            ];
+        }),
     );
+}
+
+export function transferFields(
+    part: Part,
+    category: string,
+    paths: Map<string, Entry[]>,
+    rules: Rules,
+) {
+    const owners = (categoryKey: string) =>
+        new Map(inheritedSources(paths.get(categoryKey)).map(({ key, owner }) => [key, owner.id]));
+    const old = owners(part.category),
+        next = owners(category);
+    const keep = (name: string) => old.has(name) && old.get(name) === next.get(name);
+    const subset = (map: Record<string, string>) =>
+        Object.fromEntries(Object.entries(map).filter(([key]) => keep(key)));
+    const dropped = new Set<string>();
+    for (const map of [part.values, part.units, part.signBefore, part.signAfter]) {
+        for (const [key, value] of Object.entries(map)) {
+            if (value && !keep(key)) {
+                dropped.add(key);
+            }
+        }
+    }
+    return {
+        dropped: [...dropped],
+        ...defaults(rules, { ...part, values: subset(part.values), units: subset(part.units) }),
+        signBefore: subset(part.signBefore),
+        signAfter: subset(part.signAfter),
+    };
 }

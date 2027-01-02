@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { blank } from "../src/catalog";
 import {
     applyMovement,
@@ -6,6 +7,7 @@ import {
     categoryTotals,
     emptyEntry,
     inventory,
+    nestedBranches,
     treePage,
 } from "../src/ledger";
 import { generateSlug } from "../src/slug";
@@ -33,14 +35,24 @@ test("tree pages include ancestors once and count nested cards", () => {
     expect(counts.get(3)).toBe(1);
 });
 test("stock groups count cards and limit the active shortage list", () => {
-    const parts = [5, 4, 4, 3, 2, 1, 0, 0].map((stock, id) => ({
-        ...blank,
-        id,
-        stock,
-        active: id !== 7,
-    }));
+    const parts = [5, 4, 4, 3, 2, 1, 0, 0].map((stock, id) =>
+        Object.assign({}, blank, {
+            id,
+            stock,
+            active: id !== 7,
+        }),
+    );
     const summary = inventory(parts);
     expect(summary).toMatchObject({ units: 19, empty: 2, low: 5, available: 1 });
     expect(summary.shortage.map((p) => p.stock)).toEqual([0, 1, 2, 3, 4]);
     expect(applyMovement(parts, undefined, emptyEntry("category"))).toBe(parts);
+});
+
+test("only nested branches start folded in a new category tree", () => {
+    const root = { ...emptyEntry("category"), id: 1 };
+    const second = { ...root, id: 2 };
+    const branch = { ...root, id: 3, parent: 1 };
+    const inner = { ...root, id: 4, parent: 3 };
+    const leaf = { ...root, id: 5, parent: 4 };
+    expect(nestedBranches([root, second, branch, inner, leaf])).toEqual(new Set([3, 4]));
 });

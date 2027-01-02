@@ -1,11 +1,18 @@
 # DIYCat documentation
 
-- [User guide](usage.md) covers components, stock, projects, CSV exchange and backups.
-- [CLI and agents](cli.md) explains how to search, preview, save and undo edits.
-- [Implementation](implementation.md) describes the architecture, storage and stock calculations.
-- [Legacy workflow comparison](legacy-parity.md) maps feature gaps and migration boundaries.
-- [Desktop workflow audit](catalog-audit.md) records coverage, results and limitations.
-- [Distribution](distribution.md) covers Homebrew installation, updates and automated releases for
-  Apple Silicon.
+## Using DIYCat
+
+- [User guide](usage.md) covers libraries, navigation, stock, projects, purchases and notes.
+- [Backups and relocation](usage.md#back-up-and-move-a-library) explains recovery and copying.
+- [Optional services](usage.md#connect-services) covers libSQL, Cloudinary and Minfin.
+- [CLI and agents](cli.md) explains command selection, previews and confirmation.
+
+## Technical reference
+
+- [Implementation](implementation.md) covers architecture, local builds, storage, validation and
+  stock calculations.
+- [Desktop workflow audit](catalog-audit.md) describes native checks, measurements and limitations.
+- [Django catalog transfer](legacy-parity.md) explains mapping rules and reconciliation.
+- [Distribution](distribution.md) covers installation and automated publication for Apple Silicon.
 
 [About DIYCat](../README.md)

@@ -1,0 +1,87 @@
+// Only OS picker responses are supplied by the workflow host.
+const invoke = (name, args) => window.__TAURI_INTERNALS__.invoke(name, args);
+const libraryState = () => invoke("maintenance", { action: "read" });
+// Switching libraries starts an automatic archive that owns the writer lock.
+async function startupArchive(path) {
+    await until(async () => {
+        const state = await libraryState();
+        return state.location.path === path && state.bytes > 0;
+    }, "startup backup for " + path);
+}
+async function desktopWorkflows() {
+    check(await invoke("save_csv", { text: "cancelled" }) === false, "cancel CSV picker");
+    await click("CSV import");
+    await click("Preview export");
+    await until(() => hasText(".preferences [role=alert]", "5000"), "oversized export rejected");
+    check(!control("Save CSV"), "rejected export cannot be saved");
+    active(".preferences .mantine-SegmentedControl-label").find(el => el.textContent.trim() === "Categories").click();
+    await click("Preview export");
+    await click("Save CSV");
+    await until(() => find(".preferences output")?.textContent === "CSV saved", "export completed");
+    await pulse({ stage: "CSV: reject oversized export and save categories" });
+
+    await click("Library");
+    const cli = () => active('input[aria-label="CLI library"]')[0];
+    await until(() => cli() && !cli().disabled, "CLI selector");
+    cli().click();
+    const alternative = () => active("[role=option]").find(el => el.textContent.trim() === "Second");
+    await until(alternative, "alternate library");
+    alternative().click();
+    await until(() => cli()?.value === "Second" && !cli().disabled, "CLI selection saved");
+    const state = await libraryState();
+    check(state.cliDefault?.path.endsWith("/Second") && state.location.path.endsWith("/Catalog"),
+        "selecting a CLI default must not switch the application");
+    await click("Check");
+    await click("Review unused photos");
+    await click("Cancel");
+    await until(() => !dialog(), "cancel cleanup");
+    await click("Review unused photos");
+    await click("Delete · 1");
+    await until(() => hasText(".preferences", "Removed · 1"), "remove only the orphan");
+    await pulse({ stage: "library: independent CLI selection, scan and confirmed media cleanup" });
+
+    await click("Backups");
+    await click("Choose folder");
+    await click("Decrease");
+    await until(() => active('input[aria-label="Keep archives"]')[0]?.value === "9", "retention");
+    check((await libraryState()).policy.keep === 9, "persisted retention");
+    await click("Back up now");
+    await until(() => active(".backupInfo[title]").length, "archive written");
+    const backup = await libraryState();
+    check(backup.bytes > 0 && backup.last.endsWith(".zip"), "nonempty backup");
+    const cancelled = await invoke("maintenance", { action: "restore", expected: state.location });
+    check(cancelled === null && (await libraryState()).location.path === state.location.path,
+        "cancel restore leaves active library unchanged");
+    await click("Restore ZIP");
+    await until(() => current() === "1" && row(), "restore switches to copy");
+    const copy = await libraryState();
+    check(copy.location.path.endsWith("/restore/DIYCat Library"), "restored location");
+    // Submit creation immediately, while the restored library is being archived.
+    await pulse({ archive: backup.last, stage: "archive: destination, policy, manual ZIP and restore to separate folder" });
+
+    await nav(9);
+    await click("Library");
+    await click("Create library");
+    await click("Choose…");
+    const name = () => active('[role=dialog] label').find(l => l.textContent === "Name")?.control;
+    await until(() => name()?.value === "Occupied", "folder-derived library name");
+    fill(name(), " Workshop ");
+    await click("Create");
+    await until(() => dialog()?.querySelector("[role=alert]"), "nonempty destination rejected");
+    check(hasText("[role=dialog] [role=alert]", "Choose an empty folder"), dialog()?.innerText);
+    check((await libraryState()).bytes > 0, "restored database archived before creation");
+    check(control("Create").disabled && (await libraryState()).location.path === copy.location.path,
+        "invalid folder must not switch libraries");
+    await click("Choose…");
+    await until(() => !control("Create")?.disabled && !dialog()?.querySelector("[role=alert]"), "retry in empty folder");
+    check(name().value.trim() === "Workshop", "custom name preserved on retry");
+    await click("Create");
+    await until(() => current() === "1" || dialog()?.querySelector("[role=alert]"), "create response");
+    check(!dialog()?.querySelector("[role=alert]"), dialog()?.innerText);
+    check(find("nav").textContent.includes("Workshop"), "custom library name");
+    const created = await libraryState();
+    check(created.location.path.endsWith("/New") && created.cliDefault?.path === state.cliDefault.path,
+        "new library preserves CLI default");
+    await startupArchive(created.location.path);
+    await pulse({ stage: "library: create named database, switch and retain CLI choice" });
+}

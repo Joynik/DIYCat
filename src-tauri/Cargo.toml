@@ -1,6 +1,6 @@
 [package]
 name = "diycat"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 
 [package.metadata.cargo-machete]
@@ -14,8 +14,10 @@ tauri = { version = "2.13.1", features = [] }
 diycat-core = { path = "crates/catalog" }
 rfd = "0.18.0"
 clap = { version = "4.6.10", features = ["derive"] }
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "native-tls"] }
-serde_json = "1.0.157"
+reqwest = { version = "0.13.6", default-features = false, features = ["json", "native-tls", "blocking", "form", "query"] }
+security-framework = "3.7.0"
+sha2 = "0.11.3"
+serde_json = "1.0.158"
 serde = { version = "1.0.230", features = ["derive"] }
 toml = "1.2.3"
 tempfile = "3.27.0"

@@ -1,0 +1,44 @@
+// The native runner supplies arguments and resumes WebKit without browser timers.
+const pulse = (data = null, pause = 0) =>
+    Reflect.get(window, "__TAURI_INTERNALS__").invoke("pulse", { data, pause });
+const find = (s) => document.querySelector(s);
+const row = () => find(".pageSlot:not([inert]) .rows button");
+const current = () => find("nav button[aria-current]")?.value;
+const check = (result, name) => {
+    if (!result) {
+        throw new Error(name + " " + document.body.innerText.slice(0, 180));
+    }
+};
+async function until(ready, name, remaining = 500) {
+    if (await ready()) {
+        return;
+    }
+    check(remaining > 0, name);
+    await pulse(null, 10);
+    return until(ready, name, remaining - 1);
+}
+async function nav(page) {
+    const el = find('nav > button[value="' + page + '"]');
+    check(el && !el.disabled, "navigation");
+    el.click();
+    await Promise.resolve();
+    if (current() !== String(page)) {
+        await until(() => current() === String(page), "page");
+    }
+    check(find("#root").getBoundingClientRect().height > 0, "layout");
+}
+function checkSettingsMenu(panel) {
+    const tabs = [...panel.querySelectorAll(".mantine-Tabs-list > button")];
+    check(tabs.length === 8, "settings tab count");
+    const first = tabs[0].getBoundingClientRect();
+    for (const [index, tab] of tabs.entries()) {
+        const box = tab.getBoundingClientRect();
+        check(
+            box.left === first.left &&
+                box.width === 224 &&
+                box.height === 45 &&
+                box.top === first.top + index * 48,
+            "settings tab geometry: " + tab.textContent,
+        );
+    }
+}

@@ -1,8 +1,8 @@
-import { generateSlug } from "./slug";
 import { TextInput } from "@mantine/core";
 import { Pencil, RefreshCw } from "lucide-react";
 import * as React from "react";
 
+import { generateSlug } from "./slug";
 import { Tool, type Translate } from "./ui";
 
 type Identified = { id: number; slug: string; name: string };
@@ -24,9 +24,30 @@ export function SlugField({
     );
     const auto = row.name.trim() ? generateSlug(row.name, used) : "";
     React.useLayoutEffect(() => {
-        if (mode === "auto" && row.slug !== auto) change(auto);
+        if (mode === "auto" && row.slug !== auto) {
+            change(auto);
+        }
     }, [auto, change, mode, row.slug]);
     const manual = mode === "manual";
+    const toggle = React.useCallback(() => setMode(manual ? "auto" : "manual"), [manual]);
+    const input = React.useCallback(
+        (e: React.ChangeEvent<HTMLInputElement>) => change(e.currentTarget.value),
+        [change],
+    );
+    const button = React.useMemo(
+        () => (
+            <Tool
+                icon={manual ? RefreshCw : Pencil}
+                label={
+                    manual
+                        ? t("Generate slug", "Создать слаг", "Створити слаг")
+                        : t("Edit slug", "Изменить слаг", "Змінити слаг")
+                }
+                click={toggle}
+            />
+        ),
+        [manual, t, toggle],
+    );
     return (
         <TextInput
             label={t("Slug", "Слаг", "Слаг")}
@@ -36,18 +57,8 @@ export function SlugField({
             value={row.slug ?? ""}
             readOnly={!manual}
             className="slug"
-            onChange={(e) => change(e.currentTarget.value)}
-            rightSection={
-                <Tool
-                    icon={manual ? RefreshCw : Pencil}
-                    label={
-                        manual
-                            ? t("Generate slug", "Создать слаг", "Створити слаг")
-                            : t("Edit slug", "Изменить слаг", "Змінити слаг")
-                    }
-                    click={() => setMode(manual ? "auto" : "manual")}
-                />
-            }
+            onChange={input}
+            rightSection={button}
         />
     );
 }

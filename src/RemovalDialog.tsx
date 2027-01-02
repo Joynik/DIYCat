@@ -3,11 +3,12 @@ import { Trash2, Undo2 } from "lucide-react";
 import * as React from "react";
 
 import type { Part } from "./catalog";
+import { dialogTitle } from "./DialogTitle";
 import type { Entry } from "./ledger";
 import type { Review } from "./removal";
 import { Tool, type Translate } from "./ui";
 
-export type AskRemoval = (record: Part | Entry) => void;
+export type AskRemoval = (record: Part | Entry, afterRemoval?: () => void) => void;
 const undoLabel = (t: Translate) => t("Undo expense", "Отменить списание", "Скасувати списання");
 export function RemoveButton({
     record,
@@ -60,18 +61,29 @@ export function RemovalDialog({
                 : t("Delete purchase", "Удаление закупки", "Видалення закупівлі");
     return (
         <Modal
+            size={category ? 440 : component ? 480 : 520}
             opened
             centered
-            title={title}
+            title={dialogTitle(
+                review.blocked ? "error" : expense ? "undo" : "remove",
+                review.blocked
+                    ? t("Cannot delete", "Не удалось удалить", "Не вдалося видалити") +
+                          " «" +
+                          review.name +
+                          "»"
+                    : title,
+            )}
             onClose={cancel}
             closeOnEscape={!busy}
             closeOnClickOutside={!busy}
             withCloseButton={!busy}
         >
-            <Stack>
-                <b>
-                    {review.name} · #{review.id}
-                </b>
+            <Stack className="removalBody" gap={category ? "md" : "xs"}>
+                {!review.blocked && (
+                    <b>
+                        {review.name} · #{review.id}
+                    </b>
+                )}
                 {(project || category) && review.blocked && (
                     <>
                         <p role="alert">
@@ -87,18 +99,35 @@ export function RemovalDialog({
                                       "Спершу перемістіть підкатегорії та компоненти.",
                                   )}
                         </p>
-                        <ul>
-                            {review.linked.map((row) => (
-                                <li key={row.id}>
-                                    {row.name} #{row.id}
-                                </li>
-                            ))}
-                            {review.cards.map((row) => (
-                                <li key={"card" + row.id}>
-                                    {row.name} #{row.id}
-                                </li>
-                            ))}
-                        </ul>
+                        {[review.linked, review.cards].map(
+                            (items, index) =>
+                                items.length > 0 && (
+                                    <details
+                                        className="linkPanel"
+                                        key={index === 0 ? "links" : "cards"}
+                                    >
+                                        <summary>
+                                            {index === 1
+                                                ? t("Components", "Компоненты", "Компоненти")
+                                                : project
+                                                  ? t("Expenses", "Расходы", "Витрати")
+                                                  : t(
+                                                        "Subcategories",
+                                                        "Подкатегории",
+                                                        "Підкатегорії",
+                                                    )}{" "}
+                                            · {items.length}
+                                        </summary>
+                                        <ul className="dialogLinks">
+                                            {items.map((row) => (
+                                                <li key={row.id}>
+                                                    {row.name} #{row.id}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </details>
+                                ),
+                        )}
                     </>
                 )}
                 {project && !review.blocked && (
@@ -120,18 +149,30 @@ export function RemovalDialog({
                                     "Спочатку приберіть компонент із пов’язаних записів.",
                                 )}
                             </p>
-                            <ul>
-                                {review.linked.map((e) => (
-                                    <li key={e.id}>
-                                        {e.kind === "project"
-                                            ? t("Project", "Проект", "Проєкт")
-                                            : e.kind === "expense"
-                                              ? t("Expense", "Списание", "Списання")
-                                              : t("Purchase", "Закупка", "Закупівля")}{" "}
-                                        · {e.name} #{e.id}
-                                    </li>
-                                ))}
-                            </ul>
+                            {(["project", "purchase", "expense"] as const).map((kind) => {
+                                const rows = review.linked.filter((row) => row.kind === kind);
+                                return (
+                                    rows.length > 0 && (
+                                        <details className="linkPanel" key={kind}>
+                                            <summary>
+                                                {kind === "project"
+                                                    ? t("Projects", "Проекты", "Проєкти")
+                                                    : kind === "purchase"
+                                                      ? t("Orders", "Заказы", "Замовлення")
+                                                      : t("Expenses", "Расходы", "Витрати")}{" "}
+                                                · {rows.length}
+                                            </summary>
+                                            <ul className="dialogLinks">
+                                                {rows.map((row) => (
+                                                    <li key={row.id}>
+                                                        {row.name} #{row.id}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </details>
+                                    )
+                                );
+                            })}
                         </>
                     ) : (
                         <p>
@@ -203,7 +244,7 @@ export function RemovalDialog({
                         )}
                     </p>
                 )}
-                <Group justify="end">
+                <Group justify="end" gap="sm" className="dialogActions">
                     <Button data-autofocus variant="default" disabled={busy} onClick={cancel}>
                         {review.blocked
                             ? t("Close", "Закрыть", "Закрити")

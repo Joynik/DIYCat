@@ -1,5 +1,17 @@
-import { Button, FileButton, Group, Pagination, Select, Stack, Text } from "@mantine/core";
+import {
+    Alert,
+    Badge,
+    Button,
+    FileButton,
+    Group,
+    Pagination,
+    SegmentedControl,
+    Select,
+    Stack,
+    Text,
+} from "@mantine/core";
 import { invoke } from "@tauri-apps/api/core";
+import { FileSpreadsheet } from "lucide-react";
 import * as React from "react";
 
 import type { Part } from "./catalog";
@@ -9,29 +21,54 @@ import type { Library } from "./storage";
 import type { Translate } from "./ui";
 
 type Preview = {
+    replace?: boolean;
     csv: string | null;
     token: string;
-    rows: { name: string; create?: boolean; line?: number; values: Record<string, string> }[];
+    rows: {
+        duplicateArticle?: string;
+        name: string;
+        create?: boolean;
+        line?: number;
+        values: Record<string, string>;
+    }[];
 };
 const pageSize = 20;
+function previewLabel(key: string, t: Translate) {
+    switch (key) {
+        case "values":
+            return t("Specifications", "Характеристики", "Характеристики");
+        case "units":
+            return t("Units", "Единицы измерения", "Одиниці вимірювання");
+        case "signBefore":
+            return t("Leading signs", "Знаки перед числом", "Знаки перед числом");
+        case "signAfter":
+            return t("Trailing signs", "Знаки после числа", "Знаки після числа");
+        default:
+            return key;
+    }
+}
 export function Exchange({
     uuid,
+    path,
     parts,
     paths,
     t,
     refresh,
     editing,
     selected,
+    fixed = false,
     initialMode = "products",
 }: {
     uuid: string;
+    path: string;
     parts: Part[];
     paths: Map<string, Entry[]>;
     t: Translate;
     refresh: (data: Library) => void;
     editing: (active: boolean) => void;
     selected?: number;
-    initialMode?: "products" | "card";
+    fixed?: boolean;
+    initialMode?: "products" | "card" | "categories";
 }) {
     const [mode, setMode] = React.useState<string>(initialMode);
     const [id, setId] = React.useState(selected ? String(selected) : null);
@@ -43,8 +80,8 @@ export function Exchange({
     const [message, setMessage] = React.useState("");
     const modes = React.useMemo(
         () => [
-            { value: "categories", label: t("Categories", "Категории", "Категорії") },
             { value: "products", label: t("Components", "Компоненты", "Компоненти") },
+            { value: "categories", label: t("Categories", "Категории", "Категорії") },
             { value: "card", label: t("Single component", "Одна карточка", "Одна картка") },
         ],
         [t],
@@ -121,11 +158,11 @@ export function Exchange({
                     setSource(text);
                 }
                 setPreview(
-                    await invoke<Preview>("csv_exchange", { uuid, scope, text, token: null }),
+                    await invoke<Preview>("csv_exchange", { uuid, path, scope, text, token: null }),
                 );
             });
         },
-        [run, reset, scope, uuid],
+        [run, reset, scope, uuid, path],
     );
     const showExport = React.useCallback(() => inspect(null), [inspect]);
     const readFile = React.useCallback(
@@ -136,6 +173,22 @@ export function Exchange({
         },
         [inspect],
     );
+    const switchPreview = React.useCallback(() => {
+        if (!preview || preview.csv !== null || mode !== "card") {
+            return;
+        }
+        const replace = !preview.replace;
+        void run(async () => {
+            const next = await invoke<Preview>("csv_exchange", {
+                uuid,
+                path,
+                scope: replace ? { replace: Number(id) } : scope,
+                text: source,
+                token: null,
+            });
+            setPreview({ ...next, replace });
+        });
+    }, [id, mode, path, preview, run, scope, source, uuid]);
     const commit = React.useCallback(() => {
         if (!preview) {
             return;
@@ -149,7 +202,8 @@ export function Exchange({
                 refresh(
                     await invoke<Library>("csv_exchange", {
                         uuid,
-                        scope,
+                        path,
+                        scope: preview.replace ? { replace: Number(id) } : scope,
                         text: source,
                         token: preview.token,
                     }),
@@ -162,15 +216,15 @@ export function Exchange({
                     : t("Import complete", "Импорт завершён", "Імпорт завершено"),
             );
         });
-    }, [preview, refresh, reset, run, scope, source, t, uuid]);
+    }, [id, preview, refresh, reset, run, scope, source, t, uuid, path]);
     const disabled = !uuid || busy || (mode === "card" && !options.some((o) => o.value === id));
     const exporting = preview !== null && preview.csv !== null;
+    const shared = preview?.rows.filter((row) => row.duplicateArticle) ?? [];
     const added = preview?.rows.filter((r) => r.create).length ?? 0;
     const changed =
         preview?.rows.filter((r) => !r.create && Object.keys(r.values).length > 0).length ?? 0;
     return (
         <Stack gap="lg">
-            <h2>{t("CSV import and export", "Импорт и экспорт CSV", "Імпорт та експорт CSV")}</h2>
             {!uuid ? (
                 <Text>
                     {t(
@@ -181,15 +235,16 @@ export function Exchange({
                 </Text>
             ) : (
                 <>
-                    <Select
-                        label={t("Data", "Данные", "Дані")}
-                        data={modes}
-                        value={mode}
-                        allowDeselect={false}
-                        onChange={chooseMode}
-                        disabled={busy}
-                    />
-                    {mode === "card" && (
+                    {!fixed && (
+                        <SegmentedControl
+                            aria-label={t("Data", "Данные", "Дані")}
+                            data={modes}
+                            value={mode}
+                            onChange={chooseMode}
+                            disabled={busy}
+                        />
+                    )}
+                    {!fixed && mode === "card" && (
                         <Select
                             searchable
                             label={t("Component", "Компонент", "Компонент")}
@@ -199,29 +254,134 @@ export function Exchange({
                             disabled={busy}
                         />
                     )}
-                    <Text>
-                        {t(
-                            "Use UTF-8 CSV. Review all changes before saving. Stock and photos stay in the library.",
-                            "Используйте CSV в UTF-8. Проверьте изменения перед сохранением. Остатки и фото останутся в библиотеке.",
-                            "Використовуйте CSV в UTF-8. Перевірте зміни перед збереженням. Залишки й фото залишаться в бібліотеці.",
-                        )}
-                    </Text>
-                    <Group>
-                        <FileButton accept=".csv,text/csv" onChange={readFile}>
-                            {(props) => (
-                                <Button {...props} disabled={disabled}>
-                                    {t("Preview import", "Просмотр импорта", "Перегляд імпорту")}
+                    {!preview && (
+                        <>
+                            <div className="importBox">
+                                <FileSpreadsheet size={38} strokeWidth={1.4} />
+                                <h2>
+                                    {t(
+                                        "Review before importing",
+                                        "Проверить перед импортом",
+                                        "Перевірити перед імпортом",
+                                    )}
+                                </h2>
+                                <small>
+                                    {t(
+                                        "UTF-8 CSV · up to 8 MB",
+                                        "CSV в UTF-8 · до 8 МБ",
+                                        "CSV в UTF-8 · до 8 МБ",
+                                    )}
+                                </small>
+                                <FileButton accept=".csv,text/csv" onChange={readFile}>
+                                    {(props) => (
+                                        <Button {...props} variant="default" disabled={disabled}>
+                                            {t(
+                                                "Preview import",
+                                                "Открыть пример CSV",
+                                                "Перегляд імпорту",
+                                            )}
+                                        </Button>
+                                    )}
+                                </FileButton>
+                            </div>
+                            <div className="optionRow">
+                                <div>
+                                    <b>
+                                        {t("Export data", "Выгрузить данные", "Вивантажити дані")}
+                                    </b>
+                                    <small>
+                                        {t(
+                                            "Photos and stock stay in the library",
+                                            "Фотографии и остатки остаются в библиотеке",
+                                            "Фотографії та залишки залишаються в бібліотеці",
+                                        )}
+                                    </small>
+                                </div>
+                                <Button variant="default" onClick={showExport} disabled={disabled}>
+                                    {t("Preview export", "Просмотр экспорта", "Перегляд експорту")}
                                 </Button>
-                            )}
-                        </FileButton>
-                        <Button variant="default" onClick={showExport} disabled={disabled}>
-                            {t("Preview export", "Просмотр экспорта", "Перегляд експорту")}
-                        </Button>
-                    </Group>
+                            </div>
+                        </>
+                    )}
                     {error && <p role="alert">{errorMessage(error, t)}</p>}
-                    {message && <output>{message}</output>}
+                    {message && (
+                        <output>
+                            <Badge variant="default">{message}</Badge>
+                        </output>
+                    )}
                     {preview && (
                         <>
+                            {mode === "card" && !exporting && (
+                                <Stack gap="xs">
+                                    <Text fw={600}>
+                                        {preview.replace
+                                            ? t(
+                                                  "Replace specifications",
+                                                  "Замена характеристик",
+                                                  "Заміна характеристик",
+                                              )
+                                            : t(
+                                                  "Update listed fields",
+                                                  "Обновление по столбцам CSV",
+                                                  "Оновлення за стовпцями CSV",
+                                              )}
+                                    </Text>
+                                    <Text>
+                                        {preview.replace
+                                            ? t(
+                                                  "DIYCat will reset omitted specifications, units and signs. Check the changes.",
+                                                  "DIYCat сбросит пропущенные характеристики, единицы и знаки. Проверьте изменения.",
+                                                  "DIYCat скине пропущені характеристики, одиниці та знаки. Перевірте зміни.",
+                                              )
+                                            : t(
+                                                  "Missing columns keep their values. Empty cells can clear a value.",
+                                                  "Отсутствующие столбцы сохраняют значения. Пустая ячейка может очистить значение.",
+                                                  "Відсутні стовпці зберігають значення. Порожня клітинка може очистити значення.",
+                                              )}
+                                    </Text>
+                                    <Group>
+                                        <Button
+                                            variant="default"
+                                            onClick={switchPreview}
+                                            disabled={busy}
+                                        >
+                                            {preview.replace
+                                                ? t(
+                                                      "Keep omitted fields",
+                                                      "Сохранить пропущенные поля",
+                                                      "Зберегти пропущені поля",
+                                                  )
+                                                : t(
+                                                      "Preview replacement",
+                                                      "Предпросмотр замены",
+                                                      "Переглянути заміну",
+                                                  )}
+                                        </Button>
+                                    </Group>
+                                </Stack>
+                            )}
+                            {shared.length > 0 && (
+                                <Alert
+                                    color="yellow"
+                                    title={t(
+                                        "Shared articles",
+                                        "Повторяющиеся артикулы",
+                                        "Повторювані артикули",
+                                    )}
+                                >
+                                    {t(
+                                        "These cards will stay separate.",
+                                        "Карточки останутся раздельными.",
+                                        "Картки залишаться окремими.",
+                                    )}{" "}
+                                    {shared.length} ·{" "}
+                                    {shared
+                                        .slice(0, 4)
+                                        .map((row) => row.name + " (" + row.duplicateArticle + ")")
+                                        .join(", ")}
+                                    {shared.length > 4 && "…"}
+                                </Alert>
+                            )}
                             <Group justify="space-between">
                                 <b>
                                     {exporting
@@ -247,11 +407,23 @@ export function Exchange({
                                     >
                                         {exporting
                                             ? t("Save CSV", "Сохранить CSV", "Зберегти CSV")
-                                            : t(
-                                                  "Apply import",
-                                                  "Применить импорт",
-                                                  "Застосувати імпорт",
-                                              )}
+                                            : shared.length
+                                              ? t(
+                                                    "Confirm shared articles and apply",
+                                                    "Подтвердить артикулы и применить",
+                                                    "Підтвердити артикули й застосувати",
+                                                )
+                                              : preview.replace
+                                                ? t(
+                                                      "Apply replacement",
+                                                      "Применить замену",
+                                                      "Застосувати заміну",
+                                                  )
+                                                : t(
+                                                      "Apply import",
+                                                      "Применить импорт",
+                                                      "Застосувати імпорт",
+                                                  )}
                                     </Button>
                                 </Group>
                             </Group>
@@ -273,6 +445,9 @@ export function Exchange({
                                         <summary>
                                             {row.line ?? (page - 1) * pageSize + index + 1} ·{" "}
                                             {row.name}{" "}
+                                            {row.duplicateArticle && (
+                                                <Badge color="yellow">{row.duplicateArticle}</Badge>
+                                            )}
                                             {exporting
                                                 ? ""
                                                 : row.create
@@ -282,8 +457,9 @@ export function Exchange({
                                                     : "✓"}
                                         </summary>
                                         {Object.entries(row.values).map(([key, value]) => (
-                                            <div key={key}>
-                                                <b>{key}</b> · {value || "—"}
+                                            <div key={key} className="csvValue">
+                                                <b>{previewLabel(key, t)}</b>
+                                                <div>{value || "—"}</div>
                                             </div>
                                         ))}
                                     </details>

@@ -4,26 +4,35 @@ import type { Part } from "./catalog";
 import type { Entry } from "./ledger";
 
 export const desktop = isTauri();
-export const defaults = {
+const defaults = {
     lang: "en",
     dark: false,
     accent: "#ffad0a",
     compact: false,
+    dense: false,
+    pinned: {} as Record<string, number[]>,
     grid: false,
+    folded: {} as Record<string, number[]>,
     hide: false,
     currency: "UAH",
     usd: 0,
     eur: 0,
-    first: "",
-    last: "",
-    email: "",
-    avatar: "",
+    usdSource: "",
+    eurSource: "",
 };
 export type Preferences = typeof defaults;
-export type Library = { uuid: string; path: string; entries: Entry[]; parts: Part[] };
+export type Library = {
+    name?: string;
+    warning?: string;
+    revision: string;
+    uuid: string;
+    path: string;
+    entries: Entry[];
+    parts: Part[];
+};
 
 let pending = Promise.resolve();
-export function writePreferences(prefs: Preferences) {
+export function writePreferences(prefs: Partial<Preferences>) {
     if (!desktop) {
         return Promise.resolve();
     }
@@ -40,20 +49,28 @@ export async function loadPreferences() {
     if (stored) {
         return { ...defaults, ...stored };
     }
-    await writePreferences(defaults);
+    await writePreferences({});
     return defaults;
 }
 
-export function openLibrary(create?: boolean) {
-    return create === undefined
-        ? invoke<Library | null>("load_library")
-        : invoke<Library | null>("choose_library", { create });
+export function openLibrary() {
+    return invoke<Library | null>("load_library");
 }
 
-export function writePart(uuid: string, part: Part) {
-    return invoke<Part>("save_component", { uuid, part });
+export function writePart(uuid: string, path: string, revision: string, part: Part) {
+    return invoke<{ saved: Part; revision: string }>("save_component", {
+        uuid,
+        path,
+        revision,
+        part,
+    });
 }
 
-export function writeEntry(uuid: string, entry: Entry) {
-    return invoke<Entry>("save_entry", { uuid, entry });
+export function writeEntry(uuid: string, path: string, revision: string, entry: Entry) {
+    return invoke<{ saved: Entry; library: Library }>("save_entry", {
+        uuid,
+        path,
+        revision,
+        entry,
+    });
 }

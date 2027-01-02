@@ -1,0 +1,294 @@
+// A hidden WKWebView suspends animation frames, including Mantine portal positioning.
+if (document.hidden) {
+    const callbacks = new Map();
+    let serial = 0;
+    window.requestAnimationFrame = (callback) => {
+        const id = ++serial;
+        callbacks.set(id, callback);
+        pulse(null, 16).then(() => {
+            if (callbacks.delete(id)) callback(performance.now());
+        });
+        return id;
+    };
+    window.cancelAnimationFrame = (id) => callbacks.delete(id);
+}
+const active = (selector) =>
+    [...document.querySelectorAll(selector)].filter(
+        (node) => node.offsetWidth && !node.closest("[inert]"),
+    );
+const control = (name) =>
+    active("button, [role=menuitem], .mantine-SegmentedControl-label").find(
+        (node) => node.getAttribute("aria-label") === name || node.textContent.trim() === name,
+    );
+async function click(name) {
+    await until(() => control(name) && !control(name).disabled, name);
+    control(name).click();
+    await Promise.resolve();
+}
+async function type(selector, value) {
+    await until(() => active(selector).length === 1, selector);
+    const [field] = active(selector);
+    fill(field, value);
+    await Promise.resolve();
+}
+function fill(field, value) {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value").set.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+const dialog = () => active("[role=dialog]")[0];
+const hasText = (selector, text) => active(selector).some((node) => node.innerText.includes(text));
+async function notes() {
+    await nav(6);
+    await click("New note");
+    await until(() => control("Save")?.disabled, "unnamed note must not save");
+    await type(".notePage input[placeholder='Note title']", "Bench");
+    await type(".notePage textarea", "Original");
+    await click("Save");
+    await until(() => hasText(".notePage", "Original") && control("Edit"), "note created");
+    await click("Edit");
+    await type(".notePage textarea", "Revised");
+    await click("Save");
+    await until(() => hasText(".notePage", "Revised") && control("Edit"), "note updated");
+    await type(".noteIndex input", "missing-note");
+    await click("Reset search");
+    await until(() => hasText(".noteTitle", "Bench"), "filter reset");
+    await click("New note");
+    await type(".notePage input[placeholder='Note title']", "Discard me");
+    await click("Cancel");
+    await until(() => control("Edit") && active(".noteTitle").length === 1, "draft discarded");
+    await click("Note actions");
+    await click("Delete note");
+    await until(() => dialog()?.innerText.includes("Bench"), "correct deletion target");
+    await click("Cancel");
+    await until(() => !dialog() && hasText(".notePage", "Revised"), "cancel preserves text");
+    await click("New note");
+    await type(".notePage input[placeholder='Note title']", "Other");
+    await type(".notePage textarea", "Keep me");
+    await click("Save");
+    await until(() => control("Edit") && active(".noteTitle").length === 2, "second note");
+    active(".noteTitle").find((el) => el.innerText.includes("Other")).click();
+    await until(() => hasText(".notePage", "Keep me"), "select second note");
+    await type(".noteIndex input", "Bench");
+    await until(() => hasText(".notePage", "Revised"), "find first note");
+    await click("Edit");
+    await until(() => find(".notePage textarea")?.value === "Revised", "edit filtered note");
+    await type(".notePage textarea", "Filtered edit");
+    await click("Save");
+    await until(() => control("Edit") && hasText(".notePage", "Filtered edit"), "save filtered note");
+    await pulse({ stage: "notes: create, edit search result, discard draft, cancel deletion" });
+}
+async function projects() {
+    await nav(3);
+    await click("View details · Workspace 1");
+    await until(() => dialog()?.innerText.includes("Workspace 1"), "project summary");
+    await click("Delete project");
+    await until(
+        () => dialog()?.innerText.includes("Workspace 1") && control("Delete"),
+        "confirmation",
+    );
+    await click("Delete");
+    await until(
+        () =>
+            !dialog() &&
+            active(".journalTable tbody tr").length === 1 &&
+            hasText(".journalTable", "Workspace 2"),
+        "only the selected project removed",
+    );
+    await click("Split view");
+    await until(() => hasText(".previewRail", "Workspace 2"), "remaining project in split view");
+    await click("Edit");
+    await type('textarea:not([aria-hidden])', "Inventory review");
+    await click("Save");
+    await click("Project history");
+    await until(() => hasText("[role=dialog]", "Notes changed"), "project history");
+    active('[role=dialog] button').find(b => b.textContent.trim() === "Close").click();
+    await until(() => !dialog(), "project history dismissed");
+    await pulse({ stage: "projects: summary, confirmation, selected deletion, split view" });
+}
+async function settings() {
+    await nav(9);
+    const panel = find(".preferences");
+    for (const compact of [false, true]) {
+        if (compact) {
+            find(".toggle button").click();
+            await until(() => find(".shell.compact"), "collapse sidebar");
+        }
+        for (const tab of panel.querySelectorAll(".mantine-Tabs-list > button")) {
+            tab.click();
+            await until(() => tab.getAttribute("aria-selected") === "true", tab.textContent);
+            checkSettingsMenu(panel);
+            const target = document.getElementById(tab.getAttribute("aria-controls"));
+            check(target?.offsetWidth && target.innerText.trim(), "empty settings section");
+            if (
+                ["Reference lists", "Statuses", "API and services"].includes(tab.textContent.trim())
+            ) {
+                const section = target.querySelector(".mantine-Accordion-control");
+                check(
+                    section && section.getAttribute("aria-expanded") === "false",
+                    "collapsed by default",
+                );
+                section.click();
+                await until(
+                    () =>
+                        section.getAttribute("aria-expanded") === "true" &&
+                        document.getElementById(section.getAttribute("aria-controls"))?.offsetWidth,
+                    "expand inline",
+                );
+                section.click();
+                await until(
+                    () =>
+                        section.getAttribute("aria-expanded") === "false" &&
+                        tab.getAttribute("aria-selected") === "true",
+                    "close in place",
+                );
+            }
+        }
+    }
+    await pulse({ stage: "settings: all sections in both sidebar modes" });
+}
+async function workflows() {
+    try {
+        await until(row, "catalog");
+        await type(".browseTools input[placeholder]", "A9976");
+        await until(
+            () => hasText(".rows", "Chip 09976") && active(".rows button").length === 1,
+            "article search",
+        );
+        await click("Grid");
+        await until(
+            () => hasText(".grid", "Chip 09976") && active(".grid button").length === 1,
+            "grid preserves search",
+        );
+        await click("Table");
+        await until(() => hasText(".rows", "Chip 09976"), "table preserves search");
+        await pulse({ stage: "catalog: search and switch layouts" });
+        await overview();
+        await categoryFields();
+        await notes();
+        await projects();
+        await stock();
+        await settings();
+        await desktopWorkflows();
+        await pulse({ stage: "done" });
+    } catch (error) {
+        await pulse({ error: String(error), stack: error.stack?.slice(0, 350) });
+    }
+}
+void workflows();
+async function stock() {
+    await nav(4);
+    await click("Split view");
+    const pending = () => active(".previewRail button").find((el) => el.innerText.includes("ST-2"));
+    await until(pending, "pending order");
+    pending().click();
+    await until(() => hasText(".previewBody", "10.00 ₴"), "sum of both prices");
+    await click("Receive order");
+    await until(() => dialog()?.innerText.includes("4 → 9"), "combined receipt preview");
+    check(active("[role=dialog] .linkPanel").length === 1, "duplicate receipt lines combined");
+    await click("Cancel");
+    await until(() => !dialog(), "receipt dismissed");
+    await click("Receive order");
+    await until(() => dialog()?.innerText.includes("4 → 9"), "no write on cancel");
+    await click("Receive");
+    await until(
+        () => !dialog() && !control("Receive order") && pending()?.innerText.includes("Received"),
+        "receipt applied",
+    );
+    const items = active(".mantine-SegmentedControl-label").find((el) =>
+        el.innerText.startsWith("Items"),
+    );
+    check(items, "items mode");
+    items.click();
+    await click("Compare prices");
+    await until(() => active(".offerPrices button").length === 3, "complete offer list");
+    const winners = active('.offerPrices button[data-best="true"]');
+    check(winners.length === 1 && winners[0].innerText.includes("1.25 ₴"), "lowest price per unit");
+    await nav(5);
+    await click("Undo expense · Assembly");
+    await until(
+        () => dialog()?.innerText.includes("9 → 11"),
+        "reversal restores exactly two units",
+    );
+    await click("Return to stock");
+    await until(
+        () => !dialog() && control("Add expense") && !control("Undo expense · Assembly"),
+        "expense removed",
+    );
+    await pulse({ stage: "stock: cancel, receive duplicate lines once, undo expense" });
+}
+
+async function categoryFields() {
+    await nav(2);
+    await click("Edit · Lab");
+    for (const value of ["Power", "Capacity"]) {
+        await click("+ Add field");
+        const field = () =>
+            active("label").find((label) => label.textContent === "Field name")?.control;
+        await until(field, "field name");
+        fill(field(), value);
+        await click("Add");
+        await until(() => hasText(".fieldChoice", value), "new field " + value);
+    }
+    check(control("Move up · Power")?.disabled, "first arrow");
+    check(control("Move down · Capacity")?.disabled, "last arrow");
+    await click("Move up · Capacity");
+    await until(
+        () => control("Move up · Capacity")?.disabled && control("Move down · Power")?.disabled,
+        "swapped boundaries",
+    );
+    await click("Save");
+    await until(() => !control("Save") && control("Edit · Lab"), "category saved");
+    await click("Edit · Lab");
+    await until(() => control("Move up · Capacity")?.disabled, "saved field order");
+    await click("Cancel");
+    await pulse({ stage: "categories: add fields, reorder, reopen, verify boundary arrows" });
+}
+
+async function overview() {
+    await nav(0);
+    await click("Find a component");
+    await type("[role=dialog] input", "A9998");
+    await until(
+        () =>
+            active("[role=dialog] .searchMatch").length === 1 &&
+            hasText(".searchMatch", "Chip 09998"),
+        "exact article in search",
+    );
+    active("[role=dialog] input")[0].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    await until(
+        () => current() === "1" && !dialog() && hasText(".inspector", "Chip 09998"),
+        "search result opens matching card",
+    );
+    await click("Edit component");
+    await until(() => active(".editor [role=tab]").length === 3, "editor sections");
+    const tabs = active(".editor [role=tab]");
+    tabs[2].click();
+    const notesField = () =>
+        active(".editor label").find((label) => label.textContent === "Notes")?.control;
+    await until(notesField, "component notes");
+    fill(notesField(), "Calibration");
+    tabs[0].click();
+    const article = () => active(".editor label").find(label => label.textContent === "Article")?.control;
+    await until(article, "article field");
+    fill(article(), "A9997");
+    await click("Save changes");
+    await until(() => hasText("[role=dialog]", "Chip 09997"), "show the matching article");
+    await click("Keep editing");
+    await until(() => !dialog() && article()?.value === "A9997", "preserve draft after cancel");
+    await click("Save changes");
+    await click("Use this article");
+    await until(() => !find(".editor") && hasText(".inspector", "Chip 09998"), "saved component");
+    await click("Edit component");
+    await until(() => active(".editor [role=tab]").length === 3, "reopened editor");
+    active(".editor [role=tab]")[2].click();
+    await until(() => notesField()?.value === "Calibration", "saved note");
+    await click("Cancel");
+    await click("View details · Chip 09998");
+    await click("Change history");
+    await until(() => hasText("[role=dialog]", "Calibration") && hasText("[role=dialog]", "#1 → #2"), "card history");
+    active('[role=dialog] button').find(b => b.textContent.trim() === "Close").click();
+    await until(() => !dialog(), "card dismissed");
+    await pulse({ stage: "overview: keyboard search, edit matching card, reopen" });
+}

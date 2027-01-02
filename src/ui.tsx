@@ -4,15 +4,23 @@ import {
     createTheme,
     type MantineColorsTuple,
     Modal,
+    NumberInput,
+    type NumberInputHandlers,
     Tooltip,
 } from "@mantine/core";
-import { invoke } from "@tauri-apps/api/core";
-import type { LucideIcon } from "lucide-react";
+import { type LucideIcon, Minus, Plus } from "lucide-react";
 import * as React from "react";
 
+import { Picture } from "./Picture";
+export { Picture } from "./Picture";
 import type { Part } from "./catalog";
 export type Translate = (en: string, ru: string, uk: string) => string;
-export function theme(hex: string) {
+export function toneStyle(
+    color?: string,
+): (React.CSSProperties & { "--tone": string }) | undefined {
+    return color ? { "--tone": color } : undefined;
+}
+export function theme(hex: string, lang: string) {
     const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     const shade = (k: number) =>
         "#" +
@@ -41,9 +49,26 @@ export function theme(hex: string) {
         primaryShade: 6,
         autoContrast: true,
         defaultRadius: "md",
-        fontFamily: "-apple-system,BlinkMacSystemFont,system-ui,sans-serif",
+        fontFamily: "Arial,sans-serif",
         components: {
-            Modal: Modal.extend({ classNames: { title: "modalTitle" } }),
+            Tooltip: Tooltip.extend({ defaultProps: { openDelay: 300, position: "bottom" } }),
+            Modal: Modal.extend({
+                defaultProps: {
+                    centered: true,
+                    closeButtonProps: {
+                        "aria-label":
+                            lang === "ru"
+                                ? "Закрыть окно"
+                                : lang === "uk"
+                                  ? "Закрити вікно"
+                                  : "Close dialog",
+                    },
+                    radius: "lg",
+                    padding: "lg",
+                    overlayProps: { color: "#20262e", backgroundOpacity: 0.38 },
+                },
+                classNames: { title: "modalTitle" },
+            }),
             Button: Button.extend({ defaultProps: { autoContrast: true } }),
             ActionIcon: ActionIcon.extend({
                 defaultProps: { variant: "default", size: "input-sm" },
@@ -55,64 +80,89 @@ export function Tool({
     icon: Icon,
     label,
     click,
-    on = false,
+    on,
+    disabled = false,
 }: {
     icon: LucideIcon;
     label: string;
     click: () => void;
     on?: boolean;
+    disabled?: boolean;
 }) {
     return (
         <Tooltip label={label}>
-            <ActionIcon type="button" aria-label={label} onClick={click} data-on={on}>
+            <ActionIcon
+                type="button"
+                aria-label={label}
+                onClick={click}
+                aria-pressed={on}
+                disabled={disabled}
+                data-on={!!on}
+            >
                 <Icon size={18} />
             </ActionIcon>
         </Tooltip>
     );
 }
-const spritePositions = Array.from({ length: 9 }, (_, id) => ({
-    backgroundPosition: (id % 3) * 50 + "% " + Math.floor(id / 3) * 50 + "%",
-}));
-export function Picture({
-    src,
-    thumbnail = true,
-    ...props
-}: React.ImgHTMLAttributes<HTMLImageElement> & { src: string; thumbnail?: boolean }) {
-    const image = React.useRef<HTMLImageElement>(null);
-    const [loaded, set] = React.useState<{ name: string; url: string }>();
-    React.useEffect(() => {
-        const node = image.current;
-        if (!node || src.startsWith("data:")) {
-            return undefined;
-        }
-        let active = true;
-        const observer = new IntersectionObserver((entries) => {
-            if (entries.some((e) => e.isIntersecting)) {
-                observer.disconnect();
-                void invoke<string>("load_photo", { name: src, thumbnail })
-                    .then((url) => active && set({ name: src, url }))
-                    .catch(() => {
-                        if (active) {
-                            node.alt = "◇";
-                        }
-                    });
-            }
-        });
-        observer.observe(node);
-        return () => {
-            active = false;
-            observer.disconnect();
-        };
-    }, [src, thumbnail]);
+const quantityStyles = { input: { textAlign: "center" as const } };
+export function QuantityInput({
+    t,
+    value,
+    onChange,
+}: {
+    t: Translate;
+    value: number;
+    onChange: (v: number | string) => void;
+}) {
+    const handlers = React.useRef<NumberInputHandlers | undefined>(undefined);
+    const less = React.useCallback(() => handlers.current?.decrement(), []);
+    const more = React.useCallback(() => handlers.current?.increment(), []);
+    const label = t("Quantity", "Количество", "Кількість");
+    const disabled = value <= 1;
+    const left = React.useMemo(
+        () => (
+            <Tool
+                icon={Minus}
+                label={t("Decrease quantity", "Уменьшить количество", "Зменшити кількість")}
+                disabled={disabled}
+                click={less}
+            />
+        ),
+        [t, disabled, less],
+    );
+    const right = React.useMemo(
+        () => (
+            <Tool
+                icon={Plus}
+                label={t("Increase quantity", "Увеличить количество", "Збільшити кількість")}
+                click={more}
+            />
+        ),
+        [t, more],
+    );
     return (
-        <img
-            {...props}
-            alt={props.alt ?? ""}
-            ref={image}
-            src={src.startsWith("data:") ? src : loaded?.name === src ? loaded.url : undefined}
+        <NumberInput
+            w={112}
+            leftSectionWidth={32}
+            rightSectionWidth={32}
+            styles={quantityStyles}
+            aria-label={label}
+            handlersRef={handlers}
+            hideControls
+            min={1}
+            allowDecimal={false}
+            value={value}
+            onChange={onChange}
+            leftSection={left}
+            rightSection={right}
+            leftSectionPointerEvents="all"
+            rightSectionPointerEvents="all"
         />
     );
 }
+const spritePositions = Array.from({ length: 9 }, (_, id) => ({
+    backgroundPosition: (id % 3) * 50 + "% " + Math.floor(id / 3) * 50 + "%",
+}));
 export const Photo = React.memo(function ComponentImage({
     p,
     thumbnail = true,
@@ -121,14 +171,20 @@ export const Photo = React.memo(function ComponentImage({
     thumbnail?: boolean;
 }) {
     return p.photos.length ? (
-        <Picture thumbnail={thumbnail} className="photo" src={p.photos[0]} alt={p.name} />
+        <Picture
+            thumbnail={thumbnail}
+            className="photo"
+            crop={thumbnail ? p.crops?.[0] : null}
+            src={p.photos[0]}
+            alt={p.name}
+        />
     ) : p.id < 9 && p.revision === 0 && p.id >= 0 ? (
         <div aria-hidden="true" className="photo sprite" style={spritePositions[p.id]} />
     ) : (
         <div className="emptyPhoto">◇</div>
     );
 });
-export const words: Record<string, [string, string]> = {
+const words: Record<string, [string, string]> = {
     Controllers: ["Контроллеры", "Контролери"],
     Sensors: ["Датчики", "Датчики"],
     Power: ["Питание", "Живлення"],
@@ -139,6 +195,7 @@ export const words: Record<string, [string, string]> = {
     Archived: ["Архив", "Архів"],
     Active: ["Активные", "Активні"],
     Inactive: ["Неактивные", "Неактивні"],
+    Healthy: ["В норме", "У нормі"],
     Available: ["В наличии", "У наявності"],
     "Low stock": ["Мало", "Мало"],
     "Out of stock": ["Нет в наличии", "Немає в наявності"],

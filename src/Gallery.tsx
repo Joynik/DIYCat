@@ -1,8 +1,17 @@
 import { Button, FileButton, Group, Stack } from "@mantine/core";
-import { ArrowDown, ArrowUp, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Upload, X } from "lucide-react";
 import * as React from "react";
 
+import {
+    type CardAssets,
+    type Crop,
+    dataUrl,
+    type GalleryChange,
+    reorderFrames,
+} from "./cardAssets";
+import { CardDialog } from "./CardDialog";
 import type { Part } from "./catalog";
+import { PhotoCrop } from "./PhotoCrop";
 import { Photo, Picture, Tool, type Translate } from "./ui";
 function allowDrop(e: React.DragEvent<HTMLElement>) {
     e.preventDefault();
@@ -12,64 +21,96 @@ export function Gallery({
     photos,
     part,
     t,
-    onChange,
+    onChange: update,
+    crops,
     busy,
     setBusy,
 }: {
     photos: string[];
     part?: Part;
     t: Translate;
-    onChange: (photos: string[]) => void;
+    onChange: (change: GalleryChange) => void;
+    crops: CardAssets["crops"];
     busy: boolean;
     setBusy: (busy: boolean) => void;
 }) {
+    const onChange = React.useCallback(
+        (next: string[]) => update(reorderFrames(photos, crops, next)),
+        [photos, crops, update],
+    );
+    const applyCrop = React.useCallback(
+        (index: number, value: Crop | null) => {
+            const next = photos.map((_, i) => (i === index ? value : (crops?.[i] ?? null)));
+            update({ photos, crops: next.some(Boolean) ? next : [] });
+        },
+        [photos, crops, update],
+    );
     const reorderListItem = React.useCallback(
         ({ from, to }: { from: number; to: number }) => {
+            if (busy) {
+                return;
+            }
             const next = [...photos];
             next.splice(to, 0, ...next.splice(from, 1));
             onChange(next);
         },
-        [photos, onChange],
+        [photos, onChange, busy],
     );
-    const removeListItem = React.useCallback(
-        (index: number) => onChange(photos.filter((_, i) => i !== index)),
-        [photos, onChange],
-    );
-    const [error, setError] = React.useState(false);
+    const [pending, removeListItem] = React.useState<number | null>(null);
+    const cancel = React.useCallback(() => removeListItem(null), []);
+    const confirm = React.useCallback(() => {
+        if (pending !== null && !busy) {
+            onChange(photos.filter((_, i) => i !== pending));
+            cancel();
+        }
+    }, [pending, photos, onChange, busy, cancel]);
+    const [error, setError] = React.useState("");
+    const reading = React.useRef(false);
     const upload = React.useCallback(
         async (files: File[]) => {
+            if (reading.current || busy || !files.length) {
+                return;
+            }
+            const limit = 36 * 1024 * 1024;
+            const invalid = files.filter(
+                (file) =>
+                    !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+                    !file.size ||
+                    file.size > limit,
+            );
+            const bytes = photos.reduce(
+                (sum, src) => sum + (src.startsWith("data:") ? src.length * 0.75 : 0),
+                0,
+            );
+            if (invalid.length || files.reduce((sum, file) => sum + file.size, bytes) > limit) {
+                setError((invalid.length ? invalid : files).map((file) => file.name).join(", "));
+                return;
+            }
+            reading.current = true;
             setBusy(true);
-            setError(false);
+            setError("");
+            let current = "";
             try {
-                const added = await Promise.all(
-                    files
-                        .filter((f) => ["image/jpeg", "image/png", "image/webp"].includes(f.type))
-                        .map(
-                            (f) =>
-                                new Promise<string>((resolve, reject) => {
-                                    const reader = new FileReader();
-                                    reader.addEventListener("load", () =>
-                                        typeof reader.result === "string"
-                                            ? resolve(reader.result)
-                                            : reject(new Error("Invalid image data")),
-                                    );
-                                    reader.addEventListener("error", reject);
-
-                                    reader.readAsDataURL(f);
-                                }),
-                        ),
-                );
-                if (added.length !== files.length) {
-                    throw Error();
-                }
-                onChange(Array.from(new Set([...photos, ...added])));
+                const next = new Set(photos);
+                const read = async (index: number): Promise<void> => {
+                    const file = files[index];
+                    if (!file) {
+                        return;
+                    }
+                    current = file.name;
+                    next.add(await dataUrl(file));
+                    await read(index + 1);
+                };
+                await read(0);
+                onChange(Array.from(next));
             } catch {
-                setError(true);
+                setError(current);
             } finally {
+                reading.current = false;
                 setBusy(false);
             }
         },
-        [onChange, photos, setBusy],
+        [photos, busy, setBusy, onChange],
     );
     const dropPhotos = React.useCallback(
         (e: React.DragEvent<HTMLDivElement>) => {
@@ -117,25 +158,55 @@ export function Gallery({
     );
     return (
         <>
-            {" "}
-            <b>{t("Gallery", "Галерея", "Галерея")}</b>
+            {pending !== null && photos[pending] && (
+                <CardDialog
+                    centered
+                    opened
+                    onClose={cancel}
+                    title={
+                        t("Remove photo", "Удалить фото", "Видалити фото") +
+                        " " +
+                        (pending + 1) +
+                        "?"
+                    }
+                >
+                    <Stack>
+                        <Picture
+                            className="detailPhoto"
+                            src={photos[pending]}
+                            alt={String(pending + 1)}
+                        />
+                        <Group justify="end">
+                            <Button variant="default" onClick={cancel} data-autofocus>
+                                {t("Cancel", "Отмена", "Скасувати")}
+                            </Button>
+                            <Button color="red" disabled={busy} onClick={confirm}>
+                                {t("Remove", "Убрать", "Прибрати")}
+                            </Button>
+                        </Group>
+                    </Stack>
+                </CardDialog>
+            )}
+
             <div
                 onDragOver={allowDrop}
                 onDrop={dropPhotos}
 
                 className="paper"
+                data-filled={!!photos.length}
             >
                 {part && (photos.length || (part.id >= 0 && part.id < 9 && part.revision === 0)) ? (
-                    <Photo p={part} thumbnail={false} />
+                    <Photo p={part} />
                 ) : photos.length ? (
                     <Picture
                         src={photos[0]}
-                        thumbnail={false}
+                        crop={crops?.[0]}
+
                         className="photo"
                         alt={t("Cover", "Обложка", "Обкладинка")}
                     />
                 ) : (
-                    <Stack align="center" my={50}>
+                    <Stack align="center" mt="md" gap="xs">
                         <Upload />
                         {t("Drop photos here", "Перетащите фотографии", "Перетягніть фотографії")}
                     </Stack>
@@ -143,21 +214,29 @@ export function Gallery({
                 <FileButton multiple accept="image/png,image/jpeg,image/webp" onChange={upload}>
                     {(button) => (
                         <Button {...button} disabled={busy} my="sm" variant="default">
-                            {t("Choose files", "Выбрать файлы", "Вибрати файли")}
+                            {photos.length ? (
+                                <Plus
+                                    aria-label={t("Add photo", "Добавить фото", "Додати фото")}
+                                    size={18}
+                                />
+                            ) : (
+                                t("Choose files", "Выбрать файлы", "Вибрати файли")
+                            )}
                         </Button>
                     )}
                 </FileButton>
             </div>
             {error && (
                 <p role="alert">
+                    {error} ·
                     {t(
-                        "Use PNG, JPEG or WebP",
-                        "Выберите PNG, JPEG или WebP",
-                        "Виберіть PNG, JPEG або WebP",
+                        "PNG, JPEG or WebP up to 36 MiB total",
+                        "PNG, JPEG или WebP суммарно до 36 МиБ",
+                        "PNG, JPEG або WebP сумарно до 36 МіБ",
                     )}
                 </p>
             )}
-            <Stack gap="xs">
+            <Stack className="photoList" gap="xs" data-single={photos.length === 1}>
                 {photos.map((src, i) => (
                     <Group key={src} gap="xs" wrap="nowrap">
                         <button
@@ -165,7 +244,8 @@ export function Gallery({
                             title={t("Make cover", "На обложку", "На обкладинку")}
                             value={i}
                             onClick={cover}
-                            draggable
+                            disabled={busy}
+                            draggable={!busy}
                             onDragStart={dragStart}
                             onDragEnd={dragEnd}
                             onDragOver={allowDrop}
@@ -176,6 +256,7 @@ export function Gallery({
                         >
                             <Picture
                                 draggable={false}
+                                crop={crops?.[i]}
                                 width={44}
                                 height={44}
                                 src={src}
@@ -185,8 +266,17 @@ export function Gallery({
                         <small className="spacer">
                             {i === 0 ? t("Cover", "Обложка", "Обкладинка") : i + 1}
                         </small>
+                        <PhotoCrop
+                            src={src}
+                            index={i}
+                            crop={crops?.[i]}
+                            t={t}
+                            busy={busy}
+                            apply={applyCrop}
+                        />
                         {i > 0 && (
                             <Tool
+                                disabled={busy}
                                 icon={ArrowUp}
                                 label={
                                     t("Move earlier", "Переместить раньше", "Перемістити раніше") +
@@ -198,6 +288,7 @@ export function Gallery({
                         )}
                         {i < photos.length - 1 && (
                             <Tool
+                                disabled={busy}
                                 icon={ArrowDown}
                                 label={
                                     t("Move later", "Переместить позже", "Перемістити пізніше") +
@@ -208,6 +299,7 @@ export function Gallery({
                             />
                         )}
                         <Tool
+                            disabled={busy}
                             label={
                                 t("Remove photo", "Удалить фото", "Видалити фото") + " " + (i + 1)
                             }

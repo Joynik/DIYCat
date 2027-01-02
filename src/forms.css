@@ -1,0 +1,393 @@
+.editHeader h1,
+.editHeader h2 {
+    font-size: 24px;
+}
+.editHeader > button {
+    padding: 0;
+    color: var(--muted);
+}
+.editHeader > button:hover {
+    color: var(--low);
+}
+.editHeader .primarySave {
+    order: 1;
+}
+.editHeader button[type="submit"]:not([value]) {
+    min-width: 118px;
+}
+.editor {
+    max-width: calc(1046px + 2 * var(--pad));
+    margin-inline: auto;
+    width: 100%;
+}
+.editorBody .mantine-Tabs-tabLabel {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    text-align: left;
+    font-size: 15px;
+}
+.editorBody .mantine-Tabs-tabLabel svg:last-child {
+    margin-left: auto;
+}
+.editorBody .mantine-Tabs-list {
+    display: grid;
+    gap: 5px;
+}
+.formRail {
+    min-width: 0;
+}
+.formRail details > summary {
+    font-weight: 600;
+    padding-block: 7px;
+}
+.formRail .paper {
+    margin: 0;
+    min-height: 184px;
+    border: 0;
+}
+.paper[data-filled="true"] > .mantine-Button-root {
+    position: absolute;
+    top: 0;
+    right: 10px;
+    width: 36px;
+    padding: 0;
+}
+.formRail .paper .photo {
+    width: min(85%, 176px);
+}
+.lineEditor {
+    container-type: inline-size;
+    gap: 0;
+    min-width: 0;
+}
+.lineEditor > .mantine-Group-root {
+    margin-block: 8px 32px;
+}
+.lineEditor > h2,
+.lineEditor > b {
+    margin-top: 20px;
+    font-size: 17px;
+}
+.positionData,
+.positionHeading {
+    display: grid;
+    align-items: center;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) 114px 92px 80px 36px;
+    padding: 12px;
+}
+.positionHeading {
+    padding-block: 11px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 10px;
+}
+.positionData {
+    border-bottom: 1px solid var(--line);
+    min-height: 80px;
+}
+.positionData .identity {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.positionData .photo {
+    width: 48px;
+    flex: none;
+}
+.positionData .mantine-NumberInput-input {
+    padding-inline: 30px;
+}
+.positionData > .mantine-ActionIcon-root {
+    border: 0;
+}
+.positionData [data-negative="true"] {
+    color: var(--empty);
+}
+.itemFilters > .mantine-Select-root {
+    width: clamp(115px, 12vw, 170px);
+}
+.itemFilters > .mantine-TextInput-root {
+    min-width: 180px;
+}
+@container (max-width:575px) {
+    .positionHeading {
+        display: none;
+    }
+    .positionData {
+        grid-template-columns: 114px 1fr 1fr 36px;
+        padding-inline: 0;
+    }
+    .positionData > .identity {
+        grid-column: 1/-1;
+    }
+}
+@media (min-width: 1100px) {
+    .formRail {
+        min-height: min(715px, calc(100dvh - 130px));
+    }
+}
+.formRail .mantine-Tabs-tab {
+    width: 100%;
+    min-height: 46px;
+}
+.formRail.fieldOrder > .fieldChoice {
+    min-height: 46px;
+}
+.fieldOrder .recordActions {
+    gap: 3px;
+}
+.fieldOrder .mantine-ActionIcon-root {
+    width: 26px;
+    height: 28px;
+    background: none;
+    border: 0;
+}
+.fieldOrder .mantine-ActionIcon-root:enabled:hover {
+    background: var(--surface);
+}
+.fieldOrder .fieldChoice {
+    padding: 6px 9px;
+}
+.fieldOrder .fieldChoice small {
+    margin-top: 0;
+}
+.fieldGroupTitle {
+    color: var(--muted);
+    padding: 12px 10px 4px;
+}
+.defaultPreview {
+    background: var(--panel);
+    padding: 20px;
+    border-radius: 14px;
+}
+.defaultPreview > b {
+    font-size: 14px;
+    color: var(--muted);
+}
+.lineDetails .formRail {
+    align-self: stretch;
+}
+.lineDetails {
+    margin-top: 0;
+}
+.lineDetails .photo {
+    width: 100%;
+    max-height: 190px;
+}
+.lineDetails .mantine-Stack-root {
+    min-width: 0;
+}
+.purchaseSheet .mantine-Modal-body {
+    padding: 0;
+}
+.sheetContent {
+    max-width: calc(1046px + 2 * var(--pad));
+    padding: var(--pad);
+    margin: auto;
+}
+.sheetContent .editHeader {
+    margin-bottom: 30px;
+}
+.sheetContent .formRail {
+    min-height: min(700px, calc(100dvh - 130px));
+    gap: 28px;
+}
+.sheetContent .formRail > .mantine-Group-root:last-child {
+    margin-top: auto;
+}
+.sheetContent .lineDetails > .mantine-Stack-root:last-child {
+    padding-block: 18px;
+    gap: 22px;
+}
+.sheetContent .mantine-SimpleGrid-root:last-child > .mantine-InputWrapper-root:nth-child(-n + 3) {
+    grid-column: 1/-1;
+}
+@media (min-width: 901px) {
+    .purchaseSheet .mantine-Modal-inner {
+        padding-left: 196px;
+    }
+    body:has(.shell.compact) .purchaseSheet .mantine-Modal-inner {
+        padding-left: 68px;
+    }
+}
+.editorBody .mantine-Tabs-list {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+}
+.editorBody .mantine-Tabs-tabLabel {
+    width: 100%;
+    white-space: normal;
+}
+.editorBody .formRail > .mantine-Stack-root {
+    align-items: stretch;
+}
+.editorBody .formRail > .mantine-Stack-root > b:last-child {
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
+}
+.categoryPrompt {
+    background: var(--panel);
+    padding: 22px;
+    border-radius: var(--radius);
+}
+.editHeader .primarySave {
+    min-width: 118px;
+}
+.cardBody {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.cardBody p {
+    white-space: pre-wrap;
+}
+.cardBody .mantine-Tabs-list {
+    margin-bottom: 16px;
+}
+.cardBody > .mantine-Group-root:last-child {
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+}
+.cardFacts {
+    display: grid;
+    grid-template-columns: minmax(0, 34%) minmax(0, 1fr);
+    gap: 24px;
+    margin-bottom: 18px;
+}
+.cardFacts .detailPhoto {
+    height: 212px;
+    max-width: 100%;
+    object-fit: contain;
+}
+.cardFacts .detailZoom {
+    max-width: 100%;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+}
+.cardFacts .mantine-Stack-root {
+    min-width: 0;
+    max-width: 100%;
+}
+.cardFacts dl {
+    margin: 0;
+}
+.cardFacts dl > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 18px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+}
+.cardFacts dd {
+    margin: 0;
+    text-align: right;
+    font-weight: 600;
+}
+.cardBody summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.cardBody .previewLines strong[data-short="false"] {
+    color: var(--good);
+}
+@media (max-width: 650px) {
+    .cardFacts {
+        grid-template-columns: 1fr;
+    }
+}
+.emptyLines {
+    padding: var(--mantine-spacing-xl);
+    background: var(--panel);
+    border-radius: var(--radius);
+    min-height: 220px;
+    justify-content: center;
+}
+.linkPanel {
+    padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+    border-radius: var(--mantine-radius-md);
+    background: var(--panel);
+}
+.linkPanel summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.categoryRows .noMatches {
+    min-height: 42vh;
+}
+.cardBody .detailPhoto.historyPhoto {
+    max-height: 110px;
+}
+
+@media (min-width: 1100px) {
+    .editorBody > .formRail {
+        padding-inline: 14px;
+    }
+    .editorBody .formRail .mantine-Tabs-tab {
+        min-height: 48px;
+    }
+    :is(.formColumns, .editorBody) .mantine-InputWrapper-label {
+        min-height: 24px;
+    }
+    :is(.formColumns, .editorBody) .mantine-Input-input {
+        min-height: 38px;
+    }
+    :is(.formColumns, .editorBody) .mantine-InputWrapper-root:has(> .mantine-InputWrapper-label) {
+        padding-bottom: 4px;
+    }
+}
+
+.photoList:empty {
+    display: none;
+}
+.categoryIdentity {
+    align-items: center;
+}
+@media (min-width: 1100px) {
+    .categoryMetadata {
+        padding: 18px 23px 0 0;
+        gap: 17px;
+    }
+    .categoryMetadata > h2 {
+        margin-bottom: 20px;
+    }
+    .categoryMetadata > .mantine-SimpleGrid-root {
+        row-gap: 17px;
+    }
+    .editorBody .formRail .paper {
+        margin-inline: 2px;
+    }
+    .editorBody .formRail .mantine-Tabs-list {
+        margin-block: 7px 28px;
+    }
+    .editorBody .formRail .mantine-InputWrapper-root {
+        margin-inline: 8px;
+    }
+}
+
+.componentRail {
+    position: relative;
+}
+.componentRail .photoList[data-single="true"] {
+    position: absolute;
+    inset-inline-end: 12px;
+    top: 94px;
+}
+.componentRail .photoList[data-single="true"] > .mantine-Group-root {
+    flex-direction: column;
+}
+.componentRail .photoList[data-single="true"] :is(button[draggable], small) {
+    display: none;
+}
+@media (min-width: 1100px) {
+    .fieldConfig {
+        padding: 17px 23px 0 0;
+    }
+    .fieldConfig > .mantine-Group-root:first-child {
+        margin-bottom: 6px;
+    }
+}

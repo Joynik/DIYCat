@@ -2,7 +2,7 @@ import { ColorInput, ColorSwatch, Group, Switch, TextInput } from "@mantine/core
 import * as React from "react";
 
 import type { Entry } from "./ledger";
-import { status, type Translate, translate } from "./ui";
+import { status, toneStyle, type Translate, translate } from "./ui";
 type Styled = Pick<Entry, "labels" | "colors" | "receipts">;
 const colors = [
     "#868e96",
@@ -21,8 +21,8 @@ const initial: Record<string, string> = {
     ordered: colors[1],
     in_transit: colors[8],
     idea: colors[1],
-    planned: colors[8],
-    in_progress: colors[2],
+    planned: colors[1],
+    in_progress: colors[8],
     completed: colors[3],
 };
 function get(source: Record<string, string> | undefined, key: string) {
@@ -34,6 +34,10 @@ function fallback(key: string, t: Translate) {
 export function stageName(entries: Entry[], kind: string, key: string, t: Translate) {
     const row = entries.find((e) => e.kind === "reference" && e.name === kind);
     return get(row?.labels, key) || fallback(key, t);
+}
+export function stageColor(entries: Entry[], kind: string, value: string) {
+    const row = entries.find((e) => e.kind === "reference" && e.name === kind);
+    return get(row?.colors, value) || get(initial, value) || colors[0];
 }
 export function Stage({
     entries,
@@ -47,9 +51,10 @@ export function Stage({
     t: Translate;
 }) {
     const row = entries.find((e) => e.kind === "reference" && e.name === kind);
-    const backgroundColor = get(row?.colors, value) || get(initial, value) || colors[0];
+    const backgroundColor = stageColor(entries, kind, value);
+    const style = React.useMemo(() => toneStyle(backgroundColor), [backgroundColor]);
     return (
-        <span className="stage">
+        <span className="stage" style={style} data-tone={value}>
             <ColorSwatch size={10} color={backgroundColor} />
             {get(row?.labels, value) || fallback(value, t)}
         </span>
@@ -58,11 +63,13 @@ export function Stage({
 export function StageEditor({
     value,
     draft,
+    children,
     change,
     t,
 }: {
     value: string;
     draft: Entry;
+    children: React.ReactNode;
     change: (patch: Partial<Styled>) => void;
     t: Translate;
 }) {
@@ -85,10 +92,12 @@ export function StageEditor({
         [draft, change, value],
     );
     return (
-        <Group align="end">
+        <Group align="end" className="stageFields">
+            {children}
             <TextInput
                 flex={1}
-                label={value}
+                disabled={!value}
+                label={t("Display name", "Название", "Назва")}
                 maxLength={120}
                 placeholder={fallback(value, t)}
                 value={get(draft.labels, value)}
@@ -96,6 +105,7 @@ export function StageEditor({
             />
             <ColorInput
                 label={t("Color", "Цвет", "Колір")}
+                disabled={!value}
                 format="hex"
                 swatches={colors}
                 value={get(draft.colors, value) || get(initial, value) || colors[0]}
@@ -104,7 +114,7 @@ export function StageEditor({
             {draft.name === "purchases" && (
                 <Switch
                     label={t("Adds stock", "Пополняет склад", "Поповнює склад")}
-                    disabled={value === "received"}
+                    disabled={!value || value === "received"}
                     checked={value === "received" || draft.receipts.includes(value)}
                     onChange={receive}
                 />

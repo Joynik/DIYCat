@@ -65,6 +65,8 @@ fn describe(text: &str) -> String {
 }
 fn code(text: &str) -> &'static str {
     match text {
+        "Remote catalog changed" => "remoteChanged",
+        "Service unavailable" => "provider",
         "Missing folder" | "Missing config directory" | "No configuration folder" => "noFile",
         "Invalid path" => "access",
         "Choose an empty folder" => "emptyFolder",
@@ -86,7 +88,7 @@ fn code(text: &str) -> &'static str {
         | "This component has changed. Reload the library before saving."
         | "Record or stock changed. Refresh the library and review again."
         | "Stock is read-only or has changed" => "stale",
-        "Invalid language or accent in diycat.toml" => "settings",
+        "Invalid language or accent in settings.toml" => "settings",
         "Choose a folder outside the active library"
         | "Select a backup folder outside the library"
         | "Choose a backup folder first" => "backupLocation",
@@ -104,7 +106,11 @@ fn code(text: &str) -> &'static str {
         | "Invalid attachment"
         | "Unsupported attachment"
         | "Unsupported filename" => "archive",
-        "Damaged database" | "database disk image is malformed" => "damaged",
+        "Inconsistent library documents"
+        | "Inconsistent stock movement"
+        | "Missing stock movement"
+        | "Damaged database"
+        | "database disk image is malformed" => "damaged",
         "Choose a PNG, JPEG or WebP up to 36 MiB"
         | "Image too large"
         | "Invalid image file"
@@ -122,17 +128,28 @@ fn code(text: &str) -> &'static str {
         "Category tree changed. Review the current tree and try again."
         | "Parent category not found"
         | "Unexpected parent category" => "tree",
+        "Unknown category. Refresh the library." | "Unknown category. Assign a category first." => {
+            "tree"
+        }
         "Category cycle" => "cycle",
         "Category already exists" | "Another category already uses this name." => "categoryName",
         "Name required" | "Missing name" => "name",
         "Check the component name and category" | "Missing category" => "part",
-        "Invalid quantity or price" => "quantity",
+        "Invalid date" => "date",
+        "Invalid web link" => "link",
+        "Price overflow" | "Invalid quantity or price" => "quantity",
         "Invalid currency or rate" | "Unsupported currency" => "currency",
         "Choose a project" => "project",
         "Add a component"
         | "Duplicate component"
         | "Unknown component"
         | "Unexpected positions" => "line",
+        "Invalid crop" => "crop",
+        "Invalid document" => "document",
+        "Choose a new document outside the library" => "documentDestination",
+        "Unknown version" => "stale",
+        "Invalid organizer layout" => "organizer",
+        "Conflicting reference rename" => "renameConflict",
         "Add a status" | "Invalid status settings" | "Invalid purchase status" => "status",
         "Received is a reserved status" => "reserved",
         "Select a default from the current list" => "default",
@@ -162,7 +179,7 @@ fn code(text: &str) -> &'static str {
         | "Invalid slug"
         | "Slug already in use"
         | "Reserved local identifier" => "slug",
-        "Duplicate name or article. Check slug." => "duplicate",
+        "Duplicate name. Check slug." => "duplicate",
         "Save the category before renaming a field" => "rename",
         "Expected 1 to 5000 records"
         | "Maximum 5000 records"

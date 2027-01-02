@@ -77,6 +77,11 @@ src-tauri/gen/
 # <user>
 # Rules here are preserved during KitFlow updates.
 # Rules in the kitflow block are replaced automatically during updates.
+__pycache__/
+.ruff_cache/
+/artifacts/
+/DIYCat*.app/
+/DIYCat-*.dmg
 /old
 /design
 diycat.toml

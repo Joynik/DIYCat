@@ -24,7 +24,7 @@ pub struct Rule {
     pub(crate) kind: FieldKind,
     options: Vec<String>,
     units: Vec<String>,
-    initial: String,
+    pub(super) initial: String,
     prefix: String,
     suffix: String,
     separator: String,
@@ -286,20 +286,25 @@ pub(super) fn rename_fields(
                 }
             }
             if changed {
-                card.updated_at = Some(db.query_row("SELECT unixepoch()", [], |r| r.get(0))?);
-                card.revision += 1;
-                let document = serde_json::to_string(&card)?;
-                db.execute(
-                    "UPDATE components SET document=?1,revision=?2 WHERE id=?3",
-                    rusqlite::params![document, card.revision, card.id],
-                )?;
-                db.execute(
-                    "INSERT INTO changes(component_id,revision,document) VALUES(?,?,?)",
-                    rusqlite::params![card.id, card.revision, document],
-                )?;
+                record_change(db, &mut card)?;
             }
         }
     }
+    Ok(())
+}
+
+pub(super) fn record_change(db: &Connection, card: &mut Part) -> Result<()> {
+    card.updated_at = Some(db.query_row("SELECT unixepoch()", [], |r| r.get(0))?);
+    card.revision += 1;
+    let document = serde_json::to_string(&card)?;
+    db.execute(
+        "UPDATE components SET document=?1,revision=?2 WHERE id=?3",
+        rusqlite::params![document, card.revision, card.id],
+    )?;
+    db.execute(
+        "INSERT INTO changes(component_id,revision,document) VALUES(?,?,?)",
+        rusqlite::params![card.id, card.revision, document],
+    )?;
     Ok(())
 }
 
@@ -310,7 +315,15 @@ pub fn check_existing(db: &Connection, previous: &BTreeMap<String, Rules>) -> Re
             continue;
         }
         for row in statement.query_map([&category], |row| row.get::<_, String>(0))? {
-            let card: Part = serde_json::from_str(&row?)?;
+            let mut card: Part = serde_json::from_str(&row?)?;
+            let mut changed = false;
+            if card
+                .units
+                .keys()
+                .any(|k| !card.values.contains_key(k) && !rules.contains_key(k))
+            {
+                return Err("Unit without a field".into());
+            }
             if card
                 .sign_before
                 .keys()
@@ -324,10 +337,25 @@ pub fn check_existing(db: &Connection, previous: &BTreeMap<String, Rules>) -> Re
                 .into());
             }
             for (name, rule) in &rules {
-                let Some(value) = card.values.get(name).filter(|v| !v.is_empty()) else {
-                    continue;
-                };
-                if rule.validate(value).is_err()
+                if !rule.initial.is_empty()
+                    && !previous
+                        .get(&category)
+                        .is_some_and(|r| r.contains_key(name))
+                    && !card.values.contains_key(name)
+                {
+                    card.values.insert(name.clone(), rule.initial.clone());
+                    if let Some(first) = rule.units.first() {
+                        card.units
+                            .entry(name.clone())
+                            .or_insert_with(|| first.clone());
+                    }
+                    changed = true;
+                }
+                // Empty measurements can still have an explicitly selected unit.
+                if card
+                    .values
+                    .get(name)
+                    .is_some_and(|value| !value.is_empty() && rule.validate(value).is_err())
                     || (card.sign_before.contains_key(name)
                         && (rule.kind != FieldKind::Number || !rule.allow_sign_before))
                     || (card.sign_after.contains_key(name)
@@ -344,6 +372,9 @@ pub fn check_existing(db: &Connection, previous: &BTreeMap<String, Rules>) -> Re
                     .into());
                 }
             }
+            if changed {
+                record_change(db, &mut card)?;
+            }
         }
     }
     Ok(())
@@ -351,6 +382,19 @@ pub fn check_existing(db: &Connection, previous: &BTreeMap<String, Rules>) -> Re
 
 pub fn apply(db: &Connection, part: &mut Part) -> Result<()> {
     let all = schema(db)?;
+    if !all.is_empty()
+        && !all.contains_key(&part.category)
+        && !db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM components WHERE id=? AND category=?)",
+            rusqlite::params![part.id, part.category],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Err("Unknown category. Refresh the library.".into());
+    }
+    apply_schema(&all, part)
+}
+pub(super) fn apply_schema(all: &BTreeMap<String, Rules>, part: &mut Part) -> Result<()> {
     if let Some(rules) = all.get(&part.category) {
         for (name, rule) in rules {
             if !rule.initial.is_empty() {
@@ -361,7 +405,14 @@ pub fn apply(db: &Connection, part: &mut Part) -> Result<()> {
             rule.validate(part.values.get(name).map_or("", String::as_str))
                 .map_err(|e| format!("{name}: {e}"))?;
             if part.values.get(name).is_none_or(String::is_empty) {
-                part.units.remove(name);
+                // An empty measurement can still have an explicitly chosen unit.
+                if part
+                    .units
+                    .get(name)
+                    .is_some_and(|unit| !rule.units.contains(unit))
+                {
+                    return Err(format!("{name}: Unknown unit").into());
+                }
                 continue;
             }
             if let Some(first) = rule.units.first() {
@@ -414,7 +465,13 @@ impl Library {
     }
     pub fn preview(&self, part: Part) -> Result<Part> {
         let mut part = Self::validate(part)?;
-        apply(&self.db, &mut part)?;
+        let tx = self.db.unchecked_transaction()?;
+        Self::check_card(&tx, &mut part)?;
+        super::assets::check_crops(&part.photos, &part.crops)?;
+        super::assets::Verified::default().check(Some(&self.root), &part.documents)?;
+        for name in &part.photos {
+            super::photos::verify(&self.root.join("images"), name)?;
+        }
         Ok(part)
     }
 }
@@ -429,7 +486,7 @@ mod tests {
         let mut lib = Library::create(root.path())?;
         let mut parent=lib.save_entry(serde_json::from_value(json!({"kind":"category","id":-1,"revision":0,"name":"Parent","fields":["V"],"rules":{"V":{"kind":"number","units":["V"],"allowSignBefore":true}}}))?)?;
         lib.save_entry(serde_json::from_value(json!({"kind":"category","id":-1,"revision":0,"name":"Child","parent":parent.id,"fields":["Current"]}))?)?;
-        lib.save(Part {
+        lib.save_card(Part {
             id: -1,
             name: "Test".into(),
             category: "Child".into(),
@@ -497,11 +554,11 @@ mod tests {
         p.sign_after.clear();
         let preview = lib.preview(p)?;
         assert_eq!(preview.values["Current"], "0");
-        let mut saved = lib.save(preview)?;
+        let mut saved = lib.save_card(preview)?;
         category.rules.get_mut("Current").unwrap().allow_sign_before = false;
         assert!(lib.save_entry(category.clone()).is_err());
         saved.values.clear();
-        assert!(lib.save(saved)?.sign_before.is_empty());
+        assert!(lib.save_card(saved)?.sign_before.is_empty());
         lib.save_entry(category)?;
         Ok(())
     }
@@ -552,11 +609,11 @@ mod tests {
         assert_eq!(preview.units["Voltage"], "V");
         assert!(lib.cards()?.is_empty());
         preview.units.insert("Voltage".into(), "kg".into());
-        assert!(lib.save(preview).is_err());
-        let mut saved = lib.save(part)?;
+        assert!(lib.save_card(preview).is_err());
+        let mut saved = lib.save_card(part)?;
         saved.units.insert("Voltage".into(), "mV".into());
         saved.values.insert("Voltage".into(), "3300".into());
-        lib.save(saved)?;
+        lib.save_card(saved)?;
         let other=lib.save_entry(serde_json::from_value(json!({"id":-1,"revision":0,"name":"C","kind":"category","fields":["Voltage"],"rules":{"Voltage":{"kind":"number","units":["V"]}}}))?)?;
         let entries = lib.entries()?;
         let child = entries.iter().find(|row| row.name == "B").unwrap();
